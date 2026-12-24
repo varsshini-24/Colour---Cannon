@@ -42,6 +42,19 @@ const BULLET_CONFIG = {
 
 const bullets = [];
 
+const TARGET_CONFIG = {
+  minRadius: 20,
+  maxRadius: 28,
+  minSpeed: 75,
+  maxSpeed: 135,
+  spawnInterval: 1.25, // Seconds between target spawns
+  maxTargets: 18,
+  marginX: 56,
+};
+
+const targets = [];
+let targetSpawnTimer = 0;
+
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
 
@@ -102,9 +115,39 @@ function setScreen(screen) {
 
   if (screen === 'playing') {
     bullets.length = 0;
+    targets.length = 0;
+    targetSpawnTimer = 0.4; // Spawn first target quickly
     cannon.shootCooldown = 0;
     cannon.recoil = 0;
   }
+}
+
+function spawnTarget() {
+  if (targets.length >= TARGET_CONFIG.maxTargets) return;
+
+  const radius =
+    TARGET_CONFIG.minRadius +
+    Math.random() * (TARGET_CONFIG.maxRadius - TARGET_CONFIG.minRadius);
+  const speed =
+    TARGET_CONFIG.minSpeed +
+    Math.random() * (TARGET_CONFIG.maxSpeed - TARGET_CONFIG.minSpeed);
+  const colorIndex = Math.floor(Math.random() * CANNON_COLORS.length);
+  const color = CANNON_COLORS[colorIndex];
+  const minX = TARGET_CONFIG.marginX;
+  const maxX = GAME_CONFIG.width - TARGET_CONFIG.marginX;
+  const x = minX + Math.random() * (maxX - minX);
+
+  targets.push({
+    x,
+    y: -radius - 6,
+    radius,
+    speed,
+    colorIndex,
+    hex: color.hex,
+    glow: color.glow,
+    name: color.name,
+    phase: Math.random() * Math.PI * 2,
+  });
 }
 
 function fireBullet() {
@@ -276,6 +319,23 @@ function update(deltaTime) {
         b.x - b.radius > GAME_CONFIG.width
       ) {
         bullets.splice(i, 1);
+      }
+    }
+
+    // Continuous target spawning
+    targetSpawnTimer -= deltaTime;
+    if (targetSpawnTimer <= 0) {
+      spawnTarget();
+      targetSpawnTimer = TARGET_CONFIG.spawnInterval;
+    }
+
+    // Update targets
+    for (let i = targets.length - 1; i >= 0; i--) {
+      const t = targets[i];
+      t.y += t.speed * deltaTime;
+
+      if (t.y - t.radius > GAME_CONFIG.height) {
+        targets.splice(i, 1);
       }
     }
   }
@@ -562,6 +622,39 @@ function drawColorPalette() {
   ctx.restore();
 }
 
+function drawTargets() {
+  for (const t of targets) {
+    const pulse = 0.9 + 0.1 * Math.sin(gameState.elapsedTime * 3.5 + t.phase);
+
+    ctx.save();
+    ctx.translate(t.x, t.y);
+
+    // Outer glow & main colored orb
+    ctx.shadowColor = t.glow;
+    ctx.shadowBlur = 16 * pulse;
+    ctx.fillStyle = t.hex;
+    ctx.beginPath();
+    ctx.arc(0, 0, t.radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Crisp target ring for arcade clarity
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, t.radius * 0.68, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Glossy highlight
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+    ctx.beginPath();
+    ctx.arc(-t.radius * 0.28, -t.radius * 0.28, t.radius * 0.22, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+}
+
 function drawBullets() {
   for (const b of bullets) {
     ctx.save();
@@ -624,10 +717,11 @@ function render() {
   drawBackground();
 
   if (gameState.screen === 'playing') {
-    drawColorPalette();
-    drawPlayingHUDHint();
+    drawTargets();
     drawBullets();
     drawCannon();
+    drawColorPalette();
+    drawPlayingHUDHint();
   }
 
   drawVignette();
