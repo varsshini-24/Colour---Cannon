@@ -55,6 +55,7 @@ const LEVELS = [
     level: 1,
     goalScore: 500, // Match 5 targets to complete Level 1
     maxMissed: 7, // Forgiving threshold for beginners
+    timeLimit: null, // No timer on Level 1
     colorCount: 3, // Red, Amber, Emerald
     minSpeed: 48,
     maxSpeed: 74,
@@ -67,6 +68,7 @@ const LEVELS = [
     level: 2,
     goalScore: 1000, // Match 10 targets to complete Level 2
     maxMissed: 6,
+    timeLimit: 45, // 45-second countdown timer for Level 2
     colorCount: 4, // Red, Amber, Emerald, Cyan
     minSpeed: 72,
     maxSpeed: 108,
@@ -96,6 +98,7 @@ const hud = {
   score: document.getElementById('hudScore'),
   highScore: document.getElementById('hudHighScore'),
   missed: document.getElementById('hudMissed'),
+  timer: document.getElementById('hudTimer'),
   level: document.getElementById('hudLevel'),
   colorName: document.getElementById('hudColorName'),
   colorDot: document.getElementById('hudColorDot'),
@@ -128,6 +131,7 @@ const gameState = {
   score: 0,
   highScore: 0,
   missed: 0,
+  timeRemaining: null,
   lives: 3,
   level: 1,
   lastTimestamp: 0,
@@ -192,6 +196,7 @@ function setScreen(screen, startLevel = null) {
     setupStageObstacles();
     gameState.score = 0;
     gameState.missed = 0;
+    gameState.timeRemaining = getCurrentLevelConfig().timeLimit;
     cannon.currentColorIndex = 0; // Start on Red
     cannon.nextColorIndex = 1;
     updateHud();
@@ -217,8 +222,12 @@ function setScreen(screen, startLevel = null) {
   }
 
   if (screen === 'gameOver' && ui.gameOverStats) {
+    const reason =
+      levelCfg.timeLimit !== null && gameState.timeRemaining !== null && gameState.timeRemaining <= 0
+        ? "Time's up! · "
+        : '';
     ui.gameOverStats.textContent =
-      `Score: ${String(gameState.score).padStart(6, '0')} · Missed: ${gameState.missed} / ${levelCfg.maxMissed}`;
+      `${reason}Score: ${String(gameState.score).padStart(6, '0')} · Missed: ${gameState.missed} / ${levelCfg.maxMissed}`;
   }
 }
 
@@ -485,6 +494,16 @@ function updateHud() {
   if (hud.score) hud.score.textContent = String(gameState.score).padStart(6, '0');
   if (hud.highScore) hud.highScore.textContent = String(gameState.highScore).padStart(6, '0');
   if (hud.missed) hud.missed.textContent = String(gameState.missed);
+  if (hud.timer) {
+    if (gameState.timeRemaining === null) {
+      hud.timer.textContent = '--';
+      hud.timer.style.color = '#94a3b8';
+    } else {
+      const secs = Math.max(0, Math.ceil(gameState.timeRemaining));
+      hud.timer.textContent = `${secs}s`;
+      hud.timer.style.color = secs <= 10 ? '#fb7185' : '#fbbf24';
+    }
+  }
   if (hud.level) hud.level.textContent = String(gameState.level);
   if (hud.colorName) {
     hud.colorName.textContent = activeColor.name.toUpperCase();
@@ -503,6 +522,15 @@ function update(deltaTime) {
   }
 
   if (gameState.screen === 'playing') {
+    if (gameState.timeRemaining !== null) {
+      gameState.timeRemaining = Math.max(0, gameState.timeRemaining - deltaTime);
+      updateHud();
+      if (gameState.timeRemaining <= 0) {
+        setScreen('gameOver');
+        return;
+      }
+    }
+
     const moveLeft = gameState.keys.has('ArrowLeft') || gameState.keys.has('KeyA');
     const moveRight = gameState.keys.has('ArrowRight') || gameState.keys.has('KeyD');
     const direction = (moveRight ? 1 : 0) - (moveLeft ? 1 : 0);
