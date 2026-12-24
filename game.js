@@ -593,7 +593,7 @@ function setupMenu() {
 
   if (ui.btnPauseToggle) {
     ui.btnPauseToggle.addEventListener('click', () => {
-      if (gameState.screen === 'playing' || gameState.screen === 'paused') {
+      if (gameState.screen === 'playing') {
         setScreen('paused');
       } else if (gameState.screen === 'paused') {
         setScreen('playing');
@@ -650,7 +650,7 @@ function setupInput() {
     }
 
     if (event.code === 'KeyP' && !event.repeat) {
-      if (gameState.screen === 'playing' || gameState.screen === 'paused') {
+      if (gameState.screen === 'playing') {
         setScreen('paused');
         return;
       }
@@ -681,7 +681,7 @@ function setupInput() {
   });
 
   canvas.addEventListener('mousedown', () => {
-    if (gameState.screen === 'playing' || gameState.screen === 'paused') {
+    if (gameState.screen === 'playing') {
       fireBullet();
     }
   });
@@ -721,7 +721,7 @@ function update(deltaTime) {
     gameState.fps = Math.round(1 / deltaTime);
   }
 
-  if (gameState.screen === 'playing' || gameState.screen === 'paused') {
+  if (gameState.screen === 'playing') {
     if (gameState.timeRemaining !== null) {
       gameState.timeRemaining = Math.max(0, gameState.timeRemaining - deltaTime);
       updateHud();
