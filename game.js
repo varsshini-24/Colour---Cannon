@@ -87,6 +87,7 @@ let targetSpawnTimer = 0;
 const particles = [];
 const floatingTexts = [];
 const shockwaves = [];
+const stageObstacles = [];
 
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
@@ -153,6 +154,24 @@ function setupCanvas() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
+function setupStageObstacles() {
+  stageObstacles.length = 0;
+
+  if (gameState.level >= 2) {
+    // Mid-arena shifting barrier that leaves generous open lanes on both sides
+    stageObstacles.push({
+      x: GAME_CONFIG.width / 2 - 60,
+      y: 265,
+      width: 120,
+      height: 16,
+      vx: 115,
+      minX: 70,
+      maxX: GAME_CONFIG.width - 70 - 120,
+      pulsePhase: 0,
+    });
+  }
+}
+
 function setScreen(screen, startLevel = null) {
   gameState.screen = screen;
   ui.mainMenu.classList.toggle('hidden', screen !== 'menu');
@@ -170,6 +189,7 @@ function setScreen(screen, startLevel = null) {
     particles.length = 0;
     floatingTexts.length = 0;
     shockwaves.length = 0;
+    setupStageObstacles();
     gameState.score = 0;
     gameState.missed = 0;
     cannon.currentColorIndex = 0; // Start on Red
@@ -521,13 +541,43 @@ function update(deltaTime) {
       fireBullet();
     }
 
+    // Update shifting stage obstacles (Level 2+)
+    for (const obs of stageObstacles) {
+      obs.x += obs.vx * deltaTime;
+      obs.pulsePhase += deltaTime * 4;
+      if (obs.x <= obs.minX) {
+        obs.x = obs.minX;
+        obs.vx = Math.abs(obs.vx);
+      } else if (obs.x >= obs.maxX) {
+        obs.x = obs.maxX;
+        obs.vx = -Math.abs(obs.vx);
+      }
+    }
+
     // Update bullets
     for (let i = bullets.length - 1; i >= 0; i--) {
       const b = bullets[i];
       b.x += b.vx * deltaTime;
       b.y += b.vy * deltaTime;
 
+      // Check collision with shifting stage barriers
+      let blocked = false;
+      for (const obs of stageObstacles) {
+        if (
+          b.x + b.radius > obs.x &&
+          b.x - b.radius < obs.x + obs.width &&
+          b.y + b.radius > obs.y &&
+          b.y - b.radius < obs.y + obs.height
+        ) {
+          spawnHitParticles(b.x, obs.y + obs.height, '#38bdf8', 'rgba(56, 189, 248, 0.6)', 8);
+          spawnFloatingText(b.x, obs.y - 8, 'BLOCKED', '#94a3b8');
+          blocked = true;
+          break;
+        }
+      }
+
       if (
+        blocked ||
         b.y + b.radius < 0 ||
         b.y - b.radius > GAME_CONFIG.height ||
         b.x + b.radius < 0 ||
@@ -910,6 +960,48 @@ function drawColorPalette() {
   ctx.restore();
 }
 
+function drawStageObstacles() {
+  for (const obs of stageObstacles) {
+    const pulse = 0.75 + 0.25 * Math.sin(obs.pulsePhase);
+
+    ctx.save();
+    // Subtle track guide showing barrier range
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([8, 8]);
+    ctx.beginPath();
+    ctx.moveTo(obs.minX, obs.y + obs.height / 2);
+    ctx.lineTo(obs.maxX + obs.width, obs.y + obs.height / 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Moving barrier body
+    const grad = ctx.createLinearGradient(obs.x, obs.y, obs.x, obs.y + obs.height);
+    grad.addColorStop(0, '#334155');
+    grad.addColorStop(0.5, '#1e293b');
+    grad.addColorStop(1, '#0f172a');
+
+    ctx.fillStyle = grad;
+    ctx.strokeStyle = `rgba(56, 189, 248, ${(0.55 + 0.35 * pulse).toFixed(2)})`;
+    ctx.lineWidth = 2;
+    ctx.shadowColor = 'rgba(56, 189, 248, 0.45)';
+    ctx.shadowBlur = 12 * pulse;
+    ctx.beginPath();
+    ctx.roundRect(obs.x, obs.y, obs.width, obs.height, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    // Glowing energy strip along center
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = `rgba(56, 189, 248, ${(0.4 + 0.4 * pulse).toFixed(2)})`;
+    ctx.beginPath();
+    ctx.roundRect(obs.x + 14, obs.y + obs.height / 2 - 2, obs.width - 28, 4, 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+}
+
 function drawParticles() {
   for (const p of particles) {
     ctx.save();
@@ -1060,6 +1152,7 @@ function render() {
   drawBackground();
 
   if (gameState.screen === 'playing') {
+    drawStageObstacles();
     drawTargets();
     drawBullets();
     drawParticles();
