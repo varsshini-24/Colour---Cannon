@@ -46,10 +46,12 @@ const TARGET_CONFIG = {
   minRadius: 20,
   maxRadius: 28,
   minSpeed: 75,
-  maxSpeed: 135,
+  maxSpeed: 130,
   spawnInterval: 1.25, // Seconds between target spawns
   maxTargets: 18,
   marginX: 56,
+  playPadding: 16,
+  patterns: ['straight', 'wave', 'zigzag', 'homing'],
 };
 
 const targets = [];
@@ -137,11 +139,21 @@ function spawnTarget() {
   const maxX = GAME_CONFIG.width - TARGET_CONFIG.marginX;
   const x = minX + Math.random() * (maxX - minX);
 
+  const pattern =
+    TARGET_CONFIG.patterns[Math.floor(Math.random() * TARGET_CONFIG.patterns.length)];
+  const vxDir = Math.random() < 0.5 ? -1 : 1;
+
   targets.push({
     x,
+    baseX: x,
     y: -radius - 6,
     radius,
     speed,
+    vx: pattern === 'zigzag' ? vxDir * (75 + Math.random() * 55) : 0,
+    pattern,
+    age: 0,
+    waveAmplitude: 42 + Math.random() * 38,
+    waveFrequency: 1.8 + Math.random() * 1.4,
     colorIndex,
     hex: color.hex,
     glow: color.glow,
@@ -329,10 +341,37 @@ function update(deltaTime) {
       targetSpawnTimer = TARGET_CONFIG.spawnInterval;
     }
 
-    // Update targets
+    // Update targets with movement patterns and boundary clamping
     for (let i = targets.length - 1; i >= 0; i--) {
       const t = targets[i];
+      t.age += deltaTime;
       t.y += t.speed * deltaTime;
+
+      const minX = TARGET_CONFIG.playPadding + t.radius;
+      const maxX = GAME_CONFIG.width - TARGET_CONFIG.playPadding - t.radius;
+
+      if (t.pattern === 'wave') {
+        t.x = t.baseX + Math.sin(t.age * t.waveFrequency + t.phase) * t.waveAmplitude;
+      } else if (t.pattern === 'zigzag') {
+        t.x += t.vx * deltaTime;
+        if (t.x <= minX) {
+          t.x = minX;
+          t.vx = Math.abs(t.vx);
+        } else if (t.x >= maxX) {
+          t.x = maxX;
+          t.vx = -Math.abs(t.vx);
+        }
+      } else if (t.pattern === 'homing') {
+        const dx = cannon.x - t.x;
+        const steerSpeed = 62;
+        if (Math.abs(dx) > 4) {
+          t.x += Math.sign(dx) * Math.min(Math.abs(dx), steerSpeed * deltaTime);
+        }
+      }
+
+      // Keep all targets inside playable horizontal area
+      if (t.x < minX) t.x = minX;
+      if (t.x > maxX) t.x = maxX;
 
       if (t.y - t.radius > GAME_CONFIG.height) {
         targets.splice(i, 1);
