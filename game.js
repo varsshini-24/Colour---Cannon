@@ -28,6 +28,7 @@ const cannon = {
   barrelWidth: 24,
   currentColorIndex: 3, // Cyan
   nextColorIndex: 0, // Red
+  switchEffect: 0, // 1 -> 0 animation timer when changing colors
 };
 
 const canvas = document.getElementById('gameCanvas');
@@ -111,15 +112,43 @@ function setupMenu() {
   });
 }
 
+function selectCannonColor(index) {
+  const normalized = (index + CANNON_COLORS.length) % CANNON_COLORS.length;
+  if (normalized === cannon.currentColorIndex) return;
+
+  cannon.currentColorIndex = normalized;
+  cannon.nextColorIndex = (normalized + 1) % CANNON_COLORS.length;
+  cannon.switchEffect = 1;
+}
+
 function setupInput() {
   window.addEventListener('keydown', (event) => {
-    if (event.code === 'ArrowLeft' || event.code === 'ArrowRight') {
+    if (
+      event.code === 'ArrowLeft' ||
+      event.code === 'ArrowRight' ||
+      event.code === 'ArrowUp' ||
+      event.code === 'ArrowDown'
+    ) {
       event.preventDefault();
     }
     gameState.keys.add(event.code);
 
     if (event.code === 'Escape' && gameState.screen !== 'menu') {
       setScreen('menu');
+      return;
+    }
+
+    if (gameState.screen === 'playing' && !event.repeat) {
+      if (event.code.startsWith('Digit')) {
+        const num = Number(event.code.replace('Digit', ''));
+        if (num >= 1 && num <= CANNON_COLORS.length) {
+          selectCannonColor(num - 1);
+        }
+      } else if (event.code === 'KeyQ' || event.code === 'ArrowDown') {
+        selectCannonColor(cannon.currentColorIndex - 1);
+      } else if (event.code === 'KeyE' || event.code === 'KeyC' || event.code === 'ArrowUp') {
+        selectCannonColor(cannon.currentColorIndex + 1);
+      }
     }
   });
 
@@ -164,6 +193,10 @@ function update(deltaTime) {
     } else if (cannon.x > cannon.maxX) {
       cannon.x = cannon.maxX;
       cannon.vx = 0;
+    }
+
+    if (cannon.switchEffect > 0) {
+      cannon.switchEffect = Math.max(0, cannon.switchEffect - deltaTime * 3.2);
     }
   }
 }
@@ -328,14 +361,38 @@ function drawCannon() {
   ctx.stroke();
 
   // Active color indicator orb in cannon core
+  const coreScale = 1 + cannon.switchEffect * 0.35;
   ctx.save();
   ctx.shadowColor = currentColor.glow;
-  ctx.shadowBlur = 18 * pulse;
+  ctx.shadowBlur = 18 * pulse + cannon.switchEffect * 16;
   ctx.fillStyle = currentColor.hex;
   ctx.beginPath();
-  ctx.arc(0, -2, 13, 0, Math.PI * 2);
+  ctx.arc(0, -2, 13 * coreScale, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
+
+  // Expanding visual pulse ring on color switch
+  if (cannon.switchEffect > 0) {
+    const ringRadius = 18 + (1 - cannon.switchEffect) * 44;
+    ctx.save();
+    ctx.strokeStyle = currentColor.hex;
+    ctx.globalAlpha = cannon.switchEffect * 0.9;
+    ctx.lineWidth = 3 * cannon.switchEffect + 1;
+    ctx.beginPath();
+    ctx.arc(0, -2, ringRadius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    // Brief color name flash above the barrel
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, cannon.switchEffect * 1.4);
+    ctx.fillStyle = currentColor.hex;
+    ctx.font = '800 13px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText(currentColor.name.toUpperCase(), 0, -cannon.barrelLength - 18 - (1 - cannon.switchEffect) * 14);
+    ctx.restore();
+  }
 
   // Glossy highlight on active color orb
   ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
@@ -371,13 +428,66 @@ function drawCannon() {
   ctx.restore();
 }
 
+function drawColorPalette() {
+  const startX = 24;
+  const y = 26;
+  const spacing = 36;
+  const currentColor = CANNON_COLORS[cannon.currentColorIndex];
+
+  ctx.save();
+  // Panel background
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.3)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(startX - 10, y - 16, CANNON_COLORS.length * spacing + 8, 42, 10);
+  ctx.fill();
+  ctx.stroke();
+
+  CANNON_COLORS.forEach((color, idx) => {
+    const cx = startX + idx * spacing + 12;
+    const isSelected = idx === cannon.currentColorIndex;
+
+    if (isSelected) {
+      ctx.save();
+      ctx.shadowColor = color.glow;
+      ctx.shadowBlur = 12;
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(cx, y + 2, 12, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.fillStyle = color.hex;
+    ctx.beginPath();
+    ctx.arc(cx, y + 2, isSelected ? 8.5 : 7, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = isSelected ? '#0f172a' : 'rgba(15, 23, 42, 0.8)';
+    ctx.font = '800 9px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(idx + 1), cx, y + 2.5);
+  });
+
+  // Selected color label
+  ctx.fillStyle = currentColor.hex;
+  ctx.font = '700 11px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(`COLOR: ${currentColor.name.toUpperCase()}`, startX, y + 38);
+  ctx.restore();
+}
+
 function drawPlayingHUDHint() {
   ctx.save();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = 'rgba(148, 163, 184, 0.75)';
   ctx.font = '13px ui-monospace, SFMono-Regular, Menlo, monospace';
-  ctx.fillText('← → or A / D to Move · Press ESC for Menu', GAME_CONFIG.width / 2, 26);
+  ctx.fillText('← → / A D Move · 1-5 or Q/E Color · ESC Menu', GAME_CONFIG.width / 2 + 40, 26);
   ctx.restore();
 }
 
@@ -401,6 +511,7 @@ function render() {
   drawBackground();
 
   if (gameState.screen === 'playing') {
+    drawColorPalette();
     drawPlayingHUDHint();
     drawCannon();
   }
