@@ -45,27 +45,41 @@ const bullets = [];
 const TARGET_CONFIG = {
   minRadius: 24,
   maxRadius: 30,
-  minSpeed: 48,
-  maxSpeed: 74,
-  spawnInterval: 1.8, // Beginner-friendly spawn frequency
-  maxTargets: 6, // Keeps the screen clean and readable
   marginX: 56,
   playPadding: 16,
   minSpawnSeparation: 100,
-  patterns: ['straight'],
 };
 
-const LEVEL_1_CONFIG = {
-  level: 1,
-  goalScore: 500, // Match 5 targets to complete Level 1
-  maxMissed: 7, // Forgiving threshold for beginners
-  colorCount: 3, // Red, Amber, Emerald
-  minSpeed: 48,
-  maxSpeed: 74,
-  spawnInterval: 1.8,
-  hitPadding: 4, // Generous collision feel
-  patterns: ['straight'],
-};
+const LEVELS = [
+  {
+    level: 1,
+    goalScore: 500, // Match 5 targets to complete Level 1
+    maxMissed: 7, // Forgiving threshold for beginners
+    colorCount: 3, // Red, Amber, Emerald
+    minSpeed: 48,
+    maxSpeed: 74,
+    spawnInterval: 1.8,
+    maxTargets: 6,
+    hitPadding: 4,
+    patterns: ['straight'],
+  },
+  {
+    level: 2,
+    goalScore: 1000, // Match 10 targets to complete Level 2
+    maxMissed: 6,
+    colorCount: 4, // Red, Amber, Emerald, Cyan
+    minSpeed: 72,
+    maxSpeed: 108,
+    spawnInterval: 1.35,
+    maxTargets: 8,
+    hitPadding: 3,
+    patterns: ['straight', 'wave', 'zigzag'],
+  },
+];
+
+function getCurrentLevelConfig() {
+  return LEVELS[Math.min(gameState.level - 1, LEVELS.length - 1)];
+}
 
 const targets = [];
 let targetSpawnTimer = 0;
@@ -96,7 +110,9 @@ const ui = {
   btnBackFromInstructions: document.getElementById('btnBackFromInstructions'),
   btnReturnMenu: document.getElementById('btnReturnMenu'),
   levelCompleteOverlay: document.getElementById('levelCompleteOverlay'),
+  levelCompleteTitle: document.getElementById('levelCompleteTitle'),
   levelCompleteStats: document.getElementById('levelCompleteStats'),
+  btnNextLevel: document.getElementById('btnNextLevel'),
   btnReplayLevel: document.getElementById('btnReplayLevel'),
   btnMenuFromComplete: document.getElementById('btnMenuFromComplete'),
   gameOverOverlay: document.getElementById('gameOverOverlay'),
@@ -137,7 +153,7 @@ function setupCanvas() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
-function setScreen(screen) {
+function setScreen(screen, startLevel = null) {
   gameState.screen = screen;
   ui.mainMenu.classList.toggle('hidden', screen !== 'menu');
   ui.instructionsOverlay.classList.toggle('hidden', screen !== 'instructions');
@@ -146,6 +162,9 @@ function setScreen(screen) {
   ui.gameOverOverlay.classList.toggle('hidden', screen !== 'gameOver');
 
   if (screen === 'playing') {
+    if (startLevel !== null) {
+      gameState.level = startLevel;
+    }
     bullets.length = 0;
     targets.length = 0;
     particles.length = 0;
@@ -153,8 +172,7 @@ function setScreen(screen) {
     shockwaves.length = 0;
     gameState.score = 0;
     gameState.missed = 0;
-    gameState.level = LEVEL_1_CONFIG.level;
-    cannon.currentColorIndex = 0; // Start on Red (one of Level 1's 3 colors)
+    cannon.currentColorIndex = 0; // Start on Red
     cannon.nextColorIndex = 1;
     updateHud();
     targetSpawnTimer = 0.5;
@@ -162,14 +180,25 @@ function setScreen(screen) {
     cannon.recoil = 0;
   }
 
-  if (screen === 'levelComplete' && ui.levelCompleteStats) {
-    ui.levelCompleteStats.textContent =
-      `Score: ${String(gameState.score).padStart(6, '0')} · Missed: ${gameState.missed} / ${LEVEL_1_CONFIG.maxMissed}`;
+  const levelCfg = getCurrentLevelConfig();
+
+  if (screen === 'levelComplete') {
+    if (ui.levelCompleteTitle) {
+      ui.levelCompleteTitle.textContent = `LEVEL ${levelCfg.level} COMPLETE!`;
+    }
+    if (ui.levelCompleteStats) {
+      ui.levelCompleteStats.textContent =
+        `Score: ${String(gameState.score).padStart(6, '0')} · Missed: ${gameState.missed} / ${levelCfg.maxMissed}`;
+    }
+    if (ui.btnNextLevel) {
+      const hasNext = gameState.level < LEVELS.length;
+      ui.btnNextLevel.style.display = hasNext ? 'block' : 'none';
+    }
   }
 
   if (screen === 'gameOver' && ui.gameOverStats) {
     ui.gameOverStats.textContent =
-      `Score: ${String(gameState.score).padStart(6, '0')} · Missed: ${gameState.missed} / ${LEVEL_1_CONFIG.maxMissed}`;
+      `Score: ${String(gameState.score).padStart(6, '0')} · Missed: ${gameState.missed} / ${levelCfg.maxMissed}`;
   }
 }
 
@@ -203,6 +232,8 @@ function spawnFloatingText(x, y, text, color) {
 }
 
 function checkCollisions() {
+  const levelCfg = getCurrentLevelConfig();
+
   for (let bi = bullets.length - 1; bi >= 0; bi--) {
     const b = bullets[bi];
 
@@ -210,7 +241,7 @@ function checkCollisions() {
       const t = targets[ti];
       const dx = b.x - t.x;
       const dy = b.y - t.y;
-      const hitDist = b.radius + t.radius + LEVEL_1_CONFIG.hitPadding;
+      const hitDist = b.radius + t.radius + levelCfg.hitPadding;
 
       if (dx * dx + dy * dy <= hitDist * hitDist) {
         if (b.colorIndex === t.colorIndex) {
@@ -234,7 +265,7 @@ function checkCollisions() {
 
           targets.splice(ti, 1);
 
-          if (gameState.score >= LEVEL_1_CONFIG.goalScore) {
+          if (gameState.score >= levelCfg.goalScore) {
             bullets.splice(bi, 1);
             setScreen('levelComplete');
             return;
@@ -254,15 +285,16 @@ function checkCollisions() {
 }
 
 function spawnTarget() {
-  if (targets.length >= TARGET_CONFIG.maxTargets) return;
+  const levelCfg = getCurrentLevelConfig();
+  if (targets.length >= levelCfg.maxTargets) return;
 
   const radius =
     TARGET_CONFIG.minRadius +
     Math.random() * (TARGET_CONFIG.maxRadius - TARGET_CONFIG.minRadius);
   const speed =
-    TARGET_CONFIG.minSpeed +
-    Math.random() * (TARGET_CONFIG.maxSpeed - TARGET_CONFIG.minSpeed);
-  const colorIndex = Math.floor(Math.random() * LEVEL_1_CONFIG.colorCount);
+    levelCfg.minSpeed +
+    Math.random() * (levelCfg.maxSpeed - levelCfg.minSpeed);
+  const colorIndex = Math.floor(Math.random() * levelCfg.colorCount);
   const color = CANNON_COLORS[colorIndex];
   const minX = TARGET_CONFIG.marginX;
   const maxX = GAME_CONFIG.width - TARGET_CONFIG.marginX;
@@ -281,7 +313,7 @@ function spawnTarget() {
   }
 
   const pattern =
-    TARGET_CONFIG.patterns[Math.floor(Math.random() * TARGET_CONFIG.patterns.length)];
+    levelCfg.patterns[Math.floor(Math.random() * levelCfg.patterns.length)];
   const vxDir = Math.random() < 0.5 ? -1 : 1;
 
   targets.push({
@@ -331,7 +363,7 @@ function fireBullet() {
 
 function setupMenu() {
   ui.btnPlay.addEventListener('click', () => {
-    setScreen('playing');
+    setScreen('playing', 1);
   });
 
   ui.btnInstructions.addEventListener('click', () => {
@@ -350,8 +382,12 @@ function setupMenu() {
     setScreen('menu');
   });
 
+  ui.btnNextLevel.addEventListener('click', () => {
+    setScreen('playing', Math.min(gameState.level + 1, LEVELS.length));
+  });
+
   ui.btnReplayLevel.addEventListener('click', () => {
-    setScreen('playing');
+    setScreen('playing', gameState.level);
   });
 
   ui.btnMenuFromComplete.addEventListener('click', () => {
@@ -359,7 +395,7 @@ function setupMenu() {
   });
 
   ui.btnRetryLevel.addEventListener('click', () => {
-    setScreen('playing');
+    setScreen('playing', gameState.level);
   });
 
   ui.btnMenuFromGameOver.addEventListener('click', () => {
@@ -502,10 +538,11 @@ function update(deltaTime) {
     }
 
     // Continuous target spawning
+    const levelCfg = getCurrentLevelConfig();
     targetSpawnTimer -= deltaTime;
     if (targetSpawnTimer <= 0) {
       spawnTarget();
-      targetSpawnTimer = TARGET_CONFIG.spawnInterval;
+      targetSpawnTimer = levelCfg.spawnInterval;
     }
 
     // Update targets with movement patterns and boundary clamping
@@ -549,7 +586,7 @@ function update(deltaTime) {
         gameState.missed += 1;
         updateHud();
 
-        if (gameState.missed >= LEVEL_1_CONFIG.maxMissed) {
+        if (gameState.missed >= levelCfg.maxMissed) {
           setScreen('gameOver');
           return;
         }
@@ -982,19 +1019,24 @@ function drawBullets() {
 }
 
 function drawPlayingHUDHint() {
+  const levelCfg = getCurrentLevelConfig();
   ctx.save();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = 'rgba(251, 191, 36, 0.9)';
   ctx.font = '700 12px ui-monospace, SFMono-Regular, Menlo, monospace';
   ctx.fillText(
-    `LEVEL 1 GOAL: ${gameState.score}/${LEVEL_1_CONFIG.goalScore}  ·  MISSED: ${gameState.missed}/${LEVEL_1_CONFIG.maxMissed}`,
+    `LEVEL ${levelCfg.level} GOAL: ${gameState.score}/${levelCfg.goalScore}  ·  MISSED: ${gameState.missed}/${levelCfg.maxMissed}`,
     GAME_CONFIG.width / 2 + 44,
     20
   );
   ctx.fillStyle = 'rgba(148, 163, 184, 0.72)';
   ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
-  ctx.fillText('←→/AD Move · 1-3 Color · Space/Click Shoot', GAME_CONFIG.width / 2 + 44, 38);
+  ctx.fillText(
+    `←→/AD Move · 1-${levelCfg.colorCount} Color · Space/Click Shoot`,
+    GAME_CONFIG.width / 2 + 44,
+    38
+  );
   ctx.restore();
 }
 
