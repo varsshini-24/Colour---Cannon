@@ -29,7 +29,18 @@ const cannon = {
   currentColorIndex: 3, // Cyan
   nextColorIndex: 0, // Red
   switchEffect: 0, // 1 -> 0 animation timer when changing colors
+  shootCooldown: 0,
+  fireRate: 0.24, // Seconds between shots
+  recoil: 0,
 };
+
+const BULLET_CONFIG = {
+  radius: 8,
+  speed: 580,
+  maxBullets: 12,
+};
+
+const bullets = [];
 
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
@@ -88,6 +99,38 @@ function setScreen(screen) {
   ui.mainMenu.classList.toggle('hidden', screen !== 'menu');
   ui.instructionsOverlay.classList.toggle('hidden', screen !== 'instructions');
   ui.exitOverlay.classList.toggle('hidden', screen !== 'exit');
+
+  if (screen === 'playing') {
+    bullets.length = 0;
+    cannon.shootCooldown = 0;
+    cannon.recoil = 0;
+  }
+}
+
+function fireBullet() {
+  if (gameState.screen !== 'playing') return;
+  if (cannon.shootCooldown > 0) return;
+  if (bullets.length >= BULLET_CONFIG.maxBullets) return;
+
+  const color = CANNON_COLORS[cannon.currentColorIndex];
+  const muzzleDist = cannon.barrelLength + 6;
+  const dirX = Math.cos(cannon.angle);
+  const dirY = Math.sin(cannon.angle);
+
+  bullets.push({
+    x: cannon.x + dirX * muzzleDist,
+    y: cannon.y + dirY * muzzleDist,
+    vx: dirX * BULLET_CONFIG.speed,
+    vy: dirY * BULLET_CONFIG.speed,
+    radius: BULLET_CONFIG.radius,
+    colorIndex: cannon.currentColorIndex,
+    hex: color.hex,
+    glow: color.glow,
+    name: color.name,
+  });
+
+  cannon.shootCooldown = cannon.fireRate;
+  cannon.recoil = 1;
 }
 
 function setupMenu() {
@@ -127,7 +170,8 @@ function setupInput() {
       event.code === 'ArrowLeft' ||
       event.code === 'ArrowRight' ||
       event.code === 'ArrowUp' ||
-      event.code === 'ArrowDown'
+      event.code === 'ArrowDown' ||
+      event.code === 'Space'
     ) {
       event.preventDefault();
     }
@@ -139,7 +183,9 @@ function setupInput() {
     }
 
     if (gameState.screen === 'playing' && !event.repeat) {
-      if (event.code.startsWith('Digit')) {
+      if (event.code === 'Space') {
+        fireBullet();
+      } else if (event.code.startsWith('Digit')) {
         const num = Number(event.code.replace('Digit', ''));
         if (num >= 1 && num <= CANNON_COLORS.length) {
           selectCannonColor(num - 1);
@@ -154,6 +200,12 @@ function setupInput() {
 
   window.addEventListener('keyup', (event) => {
     gameState.keys.delete(event.code);
+  });
+
+  canvas.addEventListener('mousedown', () => {
+    if (gameState.screen === 'playing') {
+      fireBullet();
+    }
   });
 
   window.addEventListener('resize', setupCanvas);
@@ -197,6 +249,34 @@ function update(deltaTime) {
 
     if (cannon.switchEffect > 0) {
       cannon.switchEffect = Math.max(0, cannon.switchEffect - deltaTime * 3.2);
+    }
+
+    if (cannon.shootCooldown > 0) {
+      cannon.shootCooldown = Math.max(0, cannon.shootCooldown - deltaTime);
+    }
+
+    if (cannon.recoil > 0) {
+      cannon.recoil = Math.max(0, cannon.recoil - deltaTime * 7);
+    }
+
+    if (gameState.keys.has('Space')) {
+      fireBullet();
+    }
+
+    // Update bullets
+    for (let i = bullets.length - 1; i >= 0; i--) {
+      const b = bullets[i];
+      b.x += b.vx * deltaTime;
+      b.y += b.vy * deltaTime;
+
+      if (
+        b.y + b.radius < 0 ||
+        b.y - b.radius > GAME_CONFIG.height ||
+        b.x + b.radius < 0 ||
+        b.x - b.radius > GAME_CONFIG.width
+      ) {
+        bullets.splice(i, 1);
+      }
     }
   }
 }
@@ -307,6 +387,7 @@ function drawCannon() {
   // Rotating barrel
   ctx.save();
   ctx.rotate(cannon.angle + Math.PI / 2);
+  ctx.translate(0, cannon.recoil * 7);
 
   // Barrel outer body
   const barrelGrad = ctx.createLinearGradient(-cannon.barrelWidth / 2, 0, cannon.barrelWidth / 2, 0);
@@ -481,13 +562,45 @@ function drawColorPalette() {
   ctx.restore();
 }
 
+function drawBullets() {
+  for (const b of bullets) {
+    ctx.save();
+
+    // Soft glowing tail
+    const tailGrad = ctx.createLinearGradient(b.x, b.y, b.x, b.y + 22);
+    tailGrad.addColorStop(0, b.glow);
+    tailGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = tailGrad;
+    ctx.beginPath();
+    ctx.roundRect(b.x - b.radius * 0.55, b.y, b.radius * 1.1, 22, 4);
+    ctx.fill();
+
+    // Main bullet orb
+    ctx.shadowColor = b.glow;
+    ctx.shadowBlur = 14;
+    ctx.fillStyle = b.hex;
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Glossy inner highlight
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+    ctx.beginPath();
+    ctx.arc(b.x - 2.5, b.y - 2.5, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+}
+
 function drawPlayingHUDHint() {
   ctx.save();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = 'rgba(148, 163, 184, 0.75)';
   ctx.font = '13px ui-monospace, SFMono-Regular, Menlo, monospace';
-  ctx.fillText('← → / A D Move · 1-5 or Q/E Color · ESC Menu', GAME_CONFIG.width / 2 + 40, 26);
+  ctx.fillText('←→/AD Move · 1-5 Color · Space/Click Shoot', GAME_CONFIG.width / 2 + 44, 26);
   ctx.restore();
 }
 
@@ -513,6 +626,7 @@ function render() {
   if (gameState.screen === 'playing') {
     drawColorPalette();
     drawPlayingHUDHint();
+    drawBullets();
     drawCannon();
   }
 
