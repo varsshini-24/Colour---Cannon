@@ -67,8 +67,10 @@ const ctx = canvas.getContext('2d');
 const hud = {
   score: document.getElementById('hudScore'),
   highScore: document.getElementById('hudHighScore'),
-  lives: document.getElementById('hudLives'),
+  missed: document.getElementById('hudMissed'),
   level: document.getElementById('hudLevel'),
+  colorName: document.getElementById('hudColorName'),
+  colorDot: document.getElementById('hudColorDot'),
 };
 
 const ui = {
@@ -87,6 +89,7 @@ const gameState = {
   screen: 'menu', // 'menu' | 'instructions' | 'playing' | 'exit'
   score: 0,
   highScore: 0,
+  missed: 0,
   lives: 3,
   level: 1,
   lastTimestamp: 0,
@@ -126,6 +129,7 @@ function setScreen(screen) {
     floatingTexts.length = 0;
     shockwaves.length = 0;
     gameState.score = 0;
+    gameState.missed = 0;
     updateHud();
     targetSpawnTimer = 0.4; // Spawn first target quickly
     cannon.shootCooldown = 0;
@@ -300,6 +304,7 @@ function selectCannonColor(index) {
   cannon.currentColorIndex = normalized;
   cannon.nextColorIndex = (normalized + 1) % CANNON_COLORS.length;
   cannon.switchEffect = 1;
+  updateHud();
 }
 
 function setupInput() {
@@ -350,10 +355,19 @@ function setupInput() {
 }
 
 function updateHud() {
+  const activeColor = CANNON_COLORS[cannon.currentColorIndex];
   if (hud.score) hud.score.textContent = String(gameState.score).padStart(6, '0');
   if (hud.highScore) hud.highScore.textContent = String(gameState.highScore).padStart(6, '0');
-  if (hud.lives) hud.lives.textContent = String(gameState.lives);
+  if (hud.missed) hud.missed.textContent = String(gameState.missed);
   if (hud.level) hud.level.textContent = String(gameState.level);
+  if (hud.colorName) {
+    hud.colorName.textContent = activeColor.name.toUpperCase();
+    hud.colorName.style.color = activeColor.hex;
+  }
+  if (hud.colorDot) {
+    hud.colorDot.style.background = activeColor.hex;
+    hud.colorDot.style.boxShadow = `0 0 8px ${activeColor.glow}`;
+  }
 }
 
 function update(deltaTime) {
@@ -462,6 +476,8 @@ function update(deltaTime) {
 
       if (t.y - t.radius > GAME_CONFIG.height) {
         targets.splice(i, 1);
+        gameState.missed += 1;
+        updateHud();
       }
     }
 

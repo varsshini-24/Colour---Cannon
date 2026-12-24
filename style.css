@@ -119,6 +119,21 @@ body {
   color: var(--accent-cyan);
 }
 
+.hud-color-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hud-color-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent-cyan);
+  box-shadow: 0 0 8px var(--accent-cyan);
+  display: inline-block;
+}
+
 .game-container {
   width: 100%;
   display: flex;
