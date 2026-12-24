@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Sample Arcade Game</title>
+  <title>Color Cannon</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -11,7 +11,7 @@
     <header class="game-header">
       <div class="title-group">
         <span class="badge">ARCADE</span>
-        <h1 class="game-title">SAMPLE GAME</h1>
+        <h1 class="game-title">COLOR CANNON</h1>
       </div>
       <div class="hud-bar" aria-label="Game HUD">
         <div class="hud-item">
@@ -36,16 +36,63 @@
     <main class="game-container">
       <div class="canvas-frame">
         <canvas id="gameCanvas" width="800" height="600"></canvas>
+
+        <!-- Main Menu Overlay -->
+        <section class="menu-overlay" id="mainMenu" aria-label="Main Menu">
+          <div class="menu-card">
+            <div class="color-dots" aria-hidden="true">
+              <span class="dot red"></span>
+              <span class="dot amber"></span>
+              <span class="dot emerald"></span>
+              <span class="dot cyan"></span>
+              <span class="dot violet"></span>
+            </div>
+            <h2 class="menu-title">
+              <span class="title-color">COLOR</span>
+              <span class="title-cannon">CANNON</span>
+            </h2>
+            <p class="menu-subtitle">AIM · MATCH · BLAST</p>
+
+            <nav class="menu-buttons">
+              <button type="button" class="menu-btn btn-play" id="btnPlay">PLAY</button>
+              <button type="button" class="menu-btn btn-instructions" id="btnInstructions">INSTRUCTIONS</button>
+              <button type="button" class="menu-btn btn-exit" id="btnExit">EXIT</button>
+            </nav>
+          </div>
+        </section>
+
+        <!-- Instructions Overlay -->
+        <section class="menu-overlay hidden" id="instructionsOverlay" aria-label="Instructions">
+          <div class="menu-card modal-card">
+            <h2 class="modal-title">HOW TO PLAY</h2>
+            <ul class="instructions-list">
+              <li><span class="key-tag">MOUSE / ← →</span> Aim the Color Cannon.</li>
+              <li><span class="key-tag">CLICK / SPACE</span> Fire a colored orb.</li>
+              <li><span class="key-tag">MATCH 3+</span> Clear matching colors for points.</li>
+              <li><span class="key-tag">ESC / P</span> Return to menu or pause.</li>
+            </ul>
+            <button type="button" class="menu-btn btn-instructions" id="btnBackFromInstructions">BACK TO MENU</button>
+          </div>
+        </section>
+
+        <!-- Exit Overlay -->
+        <section class="menu-overlay hidden" id="exitOverlay" aria-label="Exit Screen">
+          <div class="menu-card modal-card">
+            <h2 class="modal-title">THANKS FOR PLAYING</h2>
+            <p class="modal-text">You have exited Color Cannon. Close this tab or return to the main menu.</p>
+            <button type="button" class="menu-btn btn-play" id="btnReturnMenu">RETURN TO MENU</button>
+          </div>
+        </section>
       </div>
     </main>
 
     <footer class="game-footer">
       <p class="controls-hint">
-        <kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> or <kbd>WASD</kbd> Move
+        <kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> or <kbd>WASD</kbd> Aim
         <span class="sep">•</span>
-        <kbd>Space</kbd> Action
+        <kbd>Space</kbd> Fire
         <span class="sep">•</span>
-        <kbd>P</kbd> Pause
+        <kbd>Esc</kbd> Menu
       </p>
     </footer>
   </div>

@@ -1,4 +1,4 @@
-// Phase 2: Game Layout and Screen Design
+// Phase 3: Main Menu Development (Color Cannon)
 
 const GAME_CONFIG = {
   width: 800,
@@ -17,9 +17,20 @@ const hud = {
   level: document.getElementById('hudLevel'),
 };
 
+const ui = {
+  mainMenu: document.getElementById('mainMenu'),
+  instructionsOverlay: document.getElementById('instructionsOverlay'),
+  exitOverlay: document.getElementById('exitOverlay'),
+  btnPlay: document.getElementById('btnPlay'),
+  btnInstructions: document.getElementById('btnInstructions'),
+  btnExit: document.getElementById('btnExit'),
+  btnBackFromInstructions: document.getElementById('btnBackFromInstructions'),
+  btnReturnMenu: document.getElementById('btnReturnMenu'),
+};
+
 const gameState = {
   running: true,
-  screen: 'title',
+  screen: 'menu', // 'menu' | 'instructions' | 'playing' | 'exit'
   score: 0,
   highScore: 0,
   lives: 3,
@@ -48,9 +59,42 @@ function setupCanvas() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
+function setScreen(screen) {
+  gameState.screen = screen;
+  ui.mainMenu.classList.toggle('hidden', screen !== 'menu');
+  ui.instructionsOverlay.classList.toggle('hidden', screen !== 'instructions');
+  ui.exitOverlay.classList.toggle('hidden', screen !== 'exit');
+}
+
+function setupMenu() {
+  ui.btnPlay.addEventListener('click', () => {
+    setScreen('playing');
+  });
+
+  ui.btnInstructions.addEventListener('click', () => {
+    setScreen('instructions');
+  });
+
+  ui.btnExit.addEventListener('click', () => {
+    setScreen('exit');
+  });
+
+  ui.btnBackFromInstructions.addEventListener('click', () => {
+    setScreen('menu');
+  });
+
+  ui.btnReturnMenu.addEventListener('click', () => {
+    setScreen('menu');
+  });
+}
+
 function setupInput() {
   window.addEventListener('keydown', (event) => {
     gameState.keys.add(event.code);
+
+    if (event.code === 'Escape' && gameState.screen !== 'menu') {
+      setScreen('menu');
+    }
   });
 
   window.addEventListener('keyup', (event) => {
@@ -85,7 +129,7 @@ function drawBackground() {
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, width, height);
 
-  // Subtle ambient glow near horizon
+  // Ambient glow near horizon
   const horizonY = height * 0.68;
   const glow = ctx.createRadialGradient(width / 2, horizonY, 20, width / 2, horizonY, width * 0.55);
   glow.addColorStop(0, 'rgba(56, 189, 248, 0.22)');
@@ -127,13 +171,11 @@ function drawBackground() {
   ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
   ctx.lineWidth = 1.2;
 
-  // Horizon line
   ctx.beginPath();
   ctx.moveTo(0, horizonY);
   ctx.lineTo(width, horizonY);
   ctx.stroke();
 
-  // Horizontal perspective lines
   const rows = 6;
   for (let i = 1; i <= rows; i++) {
     const t = i / rows;
@@ -144,7 +186,6 @@ function drawBackground() {
     ctx.stroke();
   }
 
-  // Vertical converging lines
   const cols = 12;
   const vanishX = width / 2;
   for (let i = -cols; i <= cols; i++) {
@@ -157,41 +198,18 @@ function drawBackground() {
   ctx.restore();
 }
 
-function drawMainScreen() {
+function drawPlayingPlaceholder() {
   const { width, height } = GAME_CONFIG;
-  const centerX = width / 2;
-  const centerY = height * 0.42;
-
-  // Subtle translucent title card
   ctx.save();
-  ctx.fillStyle = 'rgba(7, 11, 20, 0.48)';
-  ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.roundRect(centerX - 230, centerY - 90, 460, 175, 16);
-  ctx.fill();
-  ctx.stroke();
-
-  // Main title
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-
-  ctx.shadowColor = 'rgba(56, 189, 248, 0.65)';
-  ctx.shadowBlur = 18;
   ctx.fillStyle = '#f8fafc';
-  ctx.font = '800 46px system-ui, -apple-system, sans-serif';
-  ctx.fillText('SAMPLE GAME', centerX, centerY - 30);
+  ctx.font = '700 28px system-ui, -apple-system, sans-serif';
+  ctx.fillText('COLOR CANNON ARENA', width / 2, height * 0.44);
 
-  ctx.shadowBlur = 0;
   ctx.fillStyle = '#94a3b8';
-  ctx.font = '600 15px system-ui, -apple-system, sans-serif';
-  ctx.fillText('PHASE 2  ·  ARCADE LAYOUT READY', centerX, centerY + 14);
-
-  // Pulsing start prompt
-  const pulse = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(gameState.elapsedTime * 4));
-  ctx.fillStyle = `rgba(251, 191, 36, ${pulse.toFixed(2)})`;
-  ctx.font = '700 16px ui-monospace, SFMono-Regular, Menlo, monospace';
-  ctx.fillText('PRESS ENTER OR SPACE TO START', centerX, centerY + 54);
+  ctx.font = '15px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.fillText('Gameplay starts in the next phase · Press ESC for Menu', width / 2, height * 0.51);
   ctx.restore();
 }
 
@@ -213,10 +231,13 @@ function drawVignette() {
 
 function render() {
   drawBackground();
-  drawMainScreen();
+
+  if (gameState.screen === 'playing') {
+    drawPlayingPlaceholder();
+  }
+
   drawVignette();
 
-  // Subtle corner debug readout
   ctx.fillStyle = 'rgba(148, 163, 184, 0.6)';
   ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, monospace';
   ctx.textAlign = 'right';
@@ -243,8 +264,10 @@ function gameLoop(timestamp) {
 function init() {
   createStars();
   setupCanvas();
+  setupMenu();
   setupInput();
   updateHud();
+  setScreen('menu');
   requestAnimationFrame(gameLoop);
 }
 
