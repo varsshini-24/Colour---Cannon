@@ -3,13 +3,53 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Sample Game</title>
+  <title>Sample Arcade Game</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <main class="game-container">
-    <canvas id="gameCanvas" width="800" height="600"></canvas>
-  </main>
+  <div class="arcade-shell">
+    <header class="game-header">
+      <div class="title-group">
+        <span class="badge">ARCADE</span>
+        <h1 class="game-title">SAMPLE GAME</h1>
+      </div>
+      <div class="hud-bar" aria-label="Game HUD">
+        <div class="hud-item">
+          <span class="hud-label">SCORE</span>
+          <span class="hud-value" id="hudScore">000000</span>
+        </div>
+        <div class="hud-item">
+          <span class="hud-label">HIGH</span>
+          <span class="hud-value accent-amber" id="hudHighScore">000000</span>
+        </div>
+        <div class="hud-item">
+          <span class="hud-label">LIVES</span>
+          <span class="hud-value accent-rose" id="hudLives">3</span>
+        </div>
+        <div class="hud-item">
+          <span class="hud-label">LEVEL</span>
+          <span class="hud-value accent-cyan" id="hudLevel">1</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="game-container">
+      <div class="canvas-frame">
+        <canvas id="gameCanvas" width="800" height="600"></canvas>
+      </div>
+    </main>
+
+    <footer class="game-footer">
+      <p class="controls-hint">
+        <kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> or <kbd>WASD</kbd> Move
+        <span class="sep">•</span>
+        <kbd>Space</kbd> Action
+        <span class="sep">•</span>
+        <kbd>P</kbd> Pause
+      </p>
+    </footer>
+  </div>
+
   <script src="game.js"></script>
 </body>
 </html>

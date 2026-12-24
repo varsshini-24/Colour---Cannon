@@ -1,30 +1,50 @@
-// Phase 1: Initial game environment setup
+// Phase 2: Game Layout and Screen Design
 
 const GAME_CONFIG = {
   width: 800,
   height: 600,
-  backgroundColor: '#1e293b',
   gridSize: 40,
-  gridColor: 'rgba(148, 163, 184, 0.1)',
+  starCount: 70,
 };
 
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
 
+const hud = {
+  score: document.getElementById('hudScore'),
+  highScore: document.getElementById('hudHighScore'),
+  lives: document.getElementById('hudLives'),
+  level: document.getElementById('hudLevel'),
+};
+
 const gameState = {
   running: true,
+  screen: 'title',
+  score: 0,
+  highScore: 0,
+  lives: 3,
+  level: 1,
   lastTimestamp: 0,
   elapsedTime: 0,
   fps: 0,
   keys: new Set(),
+  stars: [],
 };
 
+function createStars() {
+  gameState.stars = Array.from({ length: GAME_CONFIG.starCount }, () => ({
+    x: Math.random() * GAME_CONFIG.width,
+    y: Math.random() * (GAME_CONFIG.height * 0.72),
+    radius: Math.random() * 1.6 + 0.4,
+    phase: Math.random() * Math.PI * 2,
+    speed: Math.random() * 1.5 + 0.5,
+  }));
+}
+
 function setupCanvas() {
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
   canvas.width = GAME_CONFIG.width * dpr;
   canvas.height = GAME_CONFIG.height * dpr;
-  canvas.style.width = `${GAME_CONFIG.width}px`;
-  canvas.style.height = `${GAME_CONFIG.height}px`;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
@@ -36,6 +56,15 @@ function setupInput() {
   window.addEventListener('keyup', (event) => {
     gameState.keys.delete(event.code);
   });
+
+  window.addEventListener('resize', setupCanvas);
+}
+
+function updateHud() {
+  if (hud.score) hud.score.textContent = String(gameState.score).padStart(6, '0');
+  if (hud.highScore) hud.highScore.textContent = String(gameState.highScore).padStart(6, '0');
+  if (hud.lives) hud.lives.textContent = String(gameState.lives);
+  if (hud.level) hud.level.textContent = String(gameState.level);
 }
 
 function update(deltaTime) {
@@ -45,55 +74,154 @@ function update(deltaTime) {
   }
 }
 
-function drawGrid() {
-  ctx.strokeStyle = GAME_CONFIG.gridColor;
-  ctx.lineWidth = 1;
+function drawBackground() {
+  const { width, height } = GAME_CONFIG;
 
-  for (let x = 0; x <= GAME_CONFIG.width; x += GAME_CONFIG.gridSize) {
+  // Deep arcade sky gradient
+  const sky = ctx.createLinearGradient(0, 0, 0, height);
+  sky.addColorStop(0, '#070b18');
+  sky.addColorStop(0.55, '#0f172a');
+  sky.addColorStop(1, '#1e1b4b');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, width, height);
+
+  // Subtle ambient glow near horizon
+  const horizonY = height * 0.68;
+  const glow = ctx.createRadialGradient(width / 2, horizonY, 20, width / 2, horizonY, width * 0.55);
+  glow.addColorStop(0, 'rgba(56, 189, 248, 0.22)');
+  glow.addColorStop(0.5, 'rgba(139, 92, 246, 0.08)');
+  glow.addColorStop(1, 'rgba(15, 23, 42, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, width, height);
+
+  // Twinkling stars
+  for (const star of gameState.stars) {
+    const alpha = 0.35 + 0.55 * (0.5 + 0.5 * Math.sin(gameState.elapsedTime * star.speed + star.phase));
+    ctx.fillStyle = `rgba(226, 232, 240, ${alpha.toFixed(2)})`;
+    ctx.beginPath();
+    ctx.arc(star.x, star.y, star.radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Subtle background grid
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.07)';
+  ctx.lineWidth = 1;
+  for (let x = 0; x <= width; x += GAME_CONFIG.gridSize) {
     ctx.beginPath();
     ctx.moveTo(x, 0);
-    ctx.lineTo(x, GAME_CONFIG.height);
+    ctx.lineTo(x, horizonY);
+    ctx.stroke();
+  }
+  for (let y = 0; y <= horizonY; y += GAME_CONFIG.gridSize) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(width, y);
     ctx.stroke();
   }
 
-  for (let y = 0; y <= GAME_CONFIG.height; y += GAME_CONFIG.gridSize) {
+  // Arcade perspective grid floor
+  ctx.save();
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.65)';
+  ctx.fillRect(0, horizonY, width, height - horizonY);
+
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+  ctx.lineWidth = 1.2;
+
+  // Horizon line
+  ctx.beginPath();
+  ctx.moveTo(0, horizonY);
+  ctx.lineTo(width, horizonY);
+  ctx.stroke();
+
+  // Horizontal perspective lines
+  const rows = 6;
+  for (let i = 1; i <= rows; i++) {
+    const t = i / rows;
+    const y = horizonY + Math.pow(t, 1.7) * (height - horizonY);
     ctx.beginPath();
     ctx.moveTo(0, y);
-    ctx.lineTo(GAME_CONFIG.width, y);
+    ctx.lineTo(width, y);
     ctx.stroke();
   }
+
+  // Vertical converging lines
+  const cols = 12;
+  const vanishX = width / 2;
+  for (let i = -cols; i <= cols; i++) {
+    const bottomX = vanishX + i * 85;
+    ctx.beginPath();
+    ctx.moveTo(vanishX + i * 18, horizonY);
+    ctx.lineTo(bottomX, height);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawMainScreen() {
+  const { width, height } = GAME_CONFIG;
+  const centerX = width / 2;
+  const centerY = height * 0.42;
+
+  // Subtle translucent title card
+  ctx.save();
+  ctx.fillStyle = 'rgba(7, 11, 20, 0.48)';
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(centerX - 230, centerY - 90, 460, 175, 16);
+  ctx.fill();
+  ctx.stroke();
+
+  // Main title
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  ctx.shadowColor = 'rgba(56, 189, 248, 0.65)';
+  ctx.shadowBlur = 18;
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = '800 46px system-ui, -apple-system, sans-serif';
+  ctx.fillText('SAMPLE GAME', centerX, centerY - 30);
+
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '600 15px system-ui, -apple-system, sans-serif';
+  ctx.fillText('PHASE 2  ·  ARCADE LAYOUT READY', centerX, centerY + 14);
+
+  // Pulsing start prompt
+  const pulse = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(gameState.elapsedTime * 4));
+  ctx.fillStyle = `rgba(251, 191, 36, ${pulse.toFixed(2)})`;
+  ctx.font = '700 16px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.fillText('PRESS ENTER OR SPACE TO START', centerX, centerY + 54);
+  ctx.restore();
+}
+
+function drawVignette() {
+  const { width, height } = GAME_CONFIG;
+  const vignette = ctx.createRadialGradient(
+    width / 2,
+    height / 2,
+    width * 0.3,
+    width / 2,
+    height / 2,
+    width * 0.65
+  );
+  vignette.addColorStop(0, 'rgba(0, 0, 0, 0)');
+  vignette.addColorStop(1, 'rgba(2, 6, 23, 0.45)');
+  ctx.fillStyle = vignette;
+  ctx.fillRect(0, 0, width, height);
 }
 
 function render() {
-  // Clear canvas
-  ctx.fillStyle = GAME_CONFIG.backgroundColor;
-  ctx.fillRect(0, 0, GAME_CONFIG.width, GAME_CONFIG.height);
+  drawBackground();
+  drawMainScreen();
+  drawVignette();
 
-  // Reference grid
-  drawGrid();
-
-  // Center status message
-  ctx.fillStyle = '#f8fafc';
-  ctx.font = 'bold 28px system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('Game Environment Ready', GAME_CONFIG.width / 2, GAME_CONFIG.height / 2 - 16);
-
-  ctx.fillStyle = '#94a3b8';
-  ctx.font = '16px system-ui, sans-serif';
-  ctx.fillText(
-    `Phase 1 initialized · ${GAME_CONFIG.width}×${GAME_CONFIG.height} Canvas`,
-    GAME_CONFIG.width / 2,
-    GAME_CONFIG.height / 2 + 20
-  );
-
-  // Minimal HUD
-  ctx.fillStyle = '#cbd5e1';
-  ctx.font = '14px monospace';
-  ctx.textAlign = 'left';
+  // Subtle corner debug readout
+  ctx.fillStyle = 'rgba(148, 163, 184, 0.6)';
+  ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.textAlign = 'right';
   ctx.textBaseline = 'top';
-  ctx.fillText(`FPS: ${gameState.fps}`, 16, 16);
-  ctx.fillText(`Time: ${gameState.elapsedTime.toFixed(1)}s`, 16, 36);
+  ctx.fillText(`${gameState.fps} FPS`, GAME_CONFIG.width - 14, 12);
 }
 
 function gameLoop(timestamp) {
@@ -113,8 +241,10 @@ function gameLoop(timestamp) {
 }
 
 function init() {
+  createStars();
   setupCanvas();
   setupInput();
+  updateHud();
   requestAnimationFrame(gameLoop);
 }
 
