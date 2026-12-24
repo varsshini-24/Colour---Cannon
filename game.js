@@ -7,6 +7,25 @@ const GAME_CONFIG = {
   starCount: 70,
 };
 
+const CANNON_COLORS = [
+  { name: 'Red', hex: '#fb7185', glow: 'rgba(251, 113, 133, 0.55)' },
+  { name: 'Amber', hex: '#fbbf24', glow: 'rgba(251, 191, 36, 0.55)' },
+  { name: 'Emerald', hex: '#34d399', glow: 'rgba(52, 211, 153, 0.55)' },
+  { name: 'Cyan', hex: '#38bdf8', glow: 'rgba(56, 189, 248, 0.55)' },
+  { name: 'Violet', hex: '#a78bfa', glow: 'rgba(167, 139, 250, 0.55)' },
+];
+
+const cannon = {
+  x: GAME_CONFIG.width / 2,
+  y: GAME_CONFIG.height - 52,
+  angle: -Math.PI / 2, // Straight up
+  baseRadius: 34,
+  barrelLength: 56,
+  barrelWidth: 24,
+  currentColorIndex: 3, // Cyan
+  nextColorIndex: 0, // Red
+};
+
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
 
@@ -198,18 +217,136 @@ function drawBackground() {
   ctx.restore();
 }
 
-function drawPlayingPlaceholder() {
-  const { width, height } = GAME_CONFIG;
+function drawCannon() {
+  const currentColor = CANNON_COLORS[cannon.currentColorIndex];
+  const nextColor = CANNON_COLORS[cannon.nextColorIndex];
+  const pulse = 0.85 + 0.15 * Math.sin(gameState.elapsedTime * 4);
+
+  ctx.save();
+  ctx.translate(cannon.x, cannon.y);
+
+  // Subtle ground shadow under the cannon base
+  ctx.fillStyle = 'rgba(2, 6, 23, 0.55)';
+  ctx.beginPath();
+  ctx.ellipse(0, 20, 56, 12, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Base platform ring
+  ctx.fillStyle = '#0f172a';
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(-48, 6, 96, 22, 10);
+  ctx.fill();
+  ctx.stroke();
+
+  // Rotating barrel
+  ctx.save();
+  ctx.rotate(cannon.angle + Math.PI / 2);
+
+  // Barrel outer body
+  const barrelGrad = ctx.createLinearGradient(-cannon.barrelWidth / 2, 0, cannon.barrelWidth / 2, 0);
+  barrelGrad.addColorStop(0, '#1e293b');
+  barrelGrad.addColorStop(0.5, '#475569');
+  barrelGrad.addColorStop(1, '#1e293b');
+
+  ctx.fillStyle = barrelGrad;
+  ctx.strokeStyle = 'rgba(226, 232, 240, 0.35)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(-cannon.barrelWidth / 2, -cannon.barrelLength, cannon.barrelWidth, cannon.barrelLength, 6);
+  ctx.fill();
+  ctx.stroke();
+
+  // Glowing color energy strip along barrel
+  ctx.save();
+  ctx.shadowColor = currentColor.glow;
+  ctx.shadowBlur = 12 * pulse;
+  ctx.fillStyle = currentColor.hex;
+  ctx.beginPath();
+  ctx.roundRect(-4, -cannon.barrelLength + 10, 8, cannon.barrelLength - 22, 4);
+  ctx.fill();
+  ctx.restore();
+
+  // Muzzle collar
+  ctx.fillStyle = '#0f172a';
+  ctx.strokeStyle = currentColor.hex;
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.roundRect(-cannon.barrelWidth / 2 - 4, -cannon.barrelLength - 6, cannon.barrelWidth + 8, 12, 4);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.restore();
+
+  // Turret dome body
+  const domeGrad = ctx.createRadialGradient(-8, -10, 4, 0, 0, cannon.baseRadius);
+  domeGrad.addColorStop(0, '#475569');
+  domeGrad.addColorStop(0.7, '#1e293b');
+  domeGrad.addColorStop(1, '#0f172a');
+
+  ctx.fillStyle = domeGrad;
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.5)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(0, 0, cannon.baseRadius, Math.PI, 0, false);
+  ctx.lineTo(cannon.baseRadius, 12);
+  ctx.lineTo(-cannon.baseRadius, 12);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Active color indicator orb in cannon core
+  ctx.save();
+  ctx.shadowColor = currentColor.glow;
+  ctx.shadowBlur = 18 * pulse;
+  ctx.fillStyle = currentColor.hex;
+  ctx.beginPath();
+  ctx.arc(0, -2, 13, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Glossy highlight on active color orb
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+  ctx.beginPath();
+  ctx.arc(-4, -6, 4, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Next-color indicator beside the cannon base
+  ctx.save();
+  ctx.translate(74, 8);
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(-22, -18, 44, 34, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '700 8px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.fillText('NEXT', 0, -14);
+
+  ctx.shadowColor = nextColor.glow;
+  ctx.shadowBlur = 8;
+  ctx.fillStyle = nextColor.hex;
+  ctx.beginPath();
+  ctx.arc(0, 4, 7.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.restore();
+}
+
+function drawPlayingHUDHint() {
   ctx.save();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#f8fafc';
-  ctx.font = '700 28px system-ui, -apple-system, sans-serif';
-  ctx.fillText('COLOR CANNON ARENA', width / 2, height * 0.44);
-
-  ctx.fillStyle = '#94a3b8';
-  ctx.font = '15px ui-monospace, SFMono-Regular, Menlo, monospace';
-  ctx.fillText('Gameplay starts in the next phase · Press ESC for Menu', width / 2, height * 0.51);
+  ctx.fillStyle = 'rgba(148, 163, 184, 0.75)';
+  ctx.font = '13px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.fillText('Cannon Ready · Press ESC for Menu', GAME_CONFIG.width / 2, 26);
   ctx.restore();
 }
 
@@ -233,7 +370,8 @@ function render() {
   drawBackground();
 
   if (gameState.screen === 'playing') {
-    drawPlayingPlaceholder();
+    drawPlayingHUDHint();
+    drawCannon();
   }
 
   drawVignette();
