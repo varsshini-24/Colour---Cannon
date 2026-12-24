@@ -18,6 +18,10 @@ const CANNON_COLORS = [
 const cannon = {
   x: GAME_CONFIG.width / 2,
   y: GAME_CONFIG.height - 52,
+  vx: 0,
+  speed: 380,
+  minX: 56,
+  maxX: GAME_CONFIG.width - 104, // Keeps base and NEXT indicator inside screen bounds
   angle: -Math.PI / 2, // Straight up
   baseRadius: 34,
   barrelLength: 56,
@@ -109,6 +113,9 @@ function setupMenu() {
 
 function setupInput() {
   window.addEventListener('keydown', (event) => {
+    if (event.code === 'ArrowLeft' || event.code === 'ArrowRight') {
+      event.preventDefault();
+    }
     gameState.keys.add(event.code);
 
     if (event.code === 'Escape' && gameState.screen !== 'menu') {
@@ -134,6 +141,30 @@ function update(deltaTime) {
   gameState.elapsedTime += deltaTime;
   if (deltaTime > 0) {
     gameState.fps = Math.round(1 / deltaTime);
+  }
+
+  if (gameState.screen === 'playing') {
+    const moveLeft = gameState.keys.has('ArrowLeft') || gameState.keys.has('KeyA');
+    const moveRight = gameState.keys.has('ArrowRight') || gameState.keys.has('KeyD');
+    const direction = (moveRight ? 1 : 0) - (moveLeft ? 1 : 0);
+
+    const targetVx = direction * cannon.speed;
+    const responsiveness = Math.min(1, deltaTime * 18);
+    cannon.vx += (targetVx - cannon.vx) * responsiveness;
+
+    if (Math.abs(cannon.vx) < 0.5 && direction === 0) {
+      cannon.vx = 0;
+    }
+
+    cannon.x += cannon.vx * deltaTime;
+
+    if (cannon.x < cannon.minX) {
+      cannon.x = cannon.minX;
+      cannon.vx = 0;
+    } else if (cannon.x > cannon.maxX) {
+      cannon.x = cannon.maxX;
+      cannon.vx = 0;
+    }
   }
 }
 
@@ -346,7 +377,7 @@ function drawPlayingHUDHint() {
   ctx.textBaseline = 'middle';
   ctx.fillStyle = 'rgba(148, 163, 184, 0.75)';
   ctx.font = '13px ui-monospace, SFMono-Regular, Menlo, monospace';
-  ctx.fillText('Cannon Ready · Press ESC for Menu', GAME_CONFIG.width / 2, 26);
+  ctx.fillText('← → or A / D to Move · Press ESC for Menu', GAME_CONFIG.width / 2, 26);
   ctx.restore();
 }
 
