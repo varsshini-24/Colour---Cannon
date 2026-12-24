@@ -120,9 +120,14 @@ const ui = {
   btnReplayLevel: document.getElementById('btnReplayLevel'),
   btnMenuFromComplete: document.getElementById('btnMenuFromComplete'),
   gameOverOverlay: document.getElementById('gameOverOverlay'),
+  gameOverReason: document.getElementById('gameOverReason'),
   gameOverStats: document.getElementById('gameOverStats'),
   btnRetryLevel: document.getElementById('btnRetryLevel'),
   btnMenuFromGameOver: document.getElementById('btnMenuFromGameOver'),
+  victoryOverlay: document.getElementById('victoryOverlay'),
+  victoryStats: document.getElementById('victoryStats'),
+  btnRestartGame: document.getElementById('btnRestartGame'),
+  btnMenuFromVictory: document.getElementById('btnMenuFromVictory'),
 };
 
 const gameState = {
@@ -183,6 +188,7 @@ function setScreen(screen, startLevel = null) {
   ui.exitOverlay.classList.toggle('hidden', screen !== 'exit');
   ui.levelCompleteOverlay.classList.toggle('hidden', screen !== 'levelComplete');
   ui.gameOverOverlay.classList.toggle('hidden', screen !== 'gameOver');
+  ui.victoryOverlay.classList.toggle('hidden', screen !== 'victory');
 
   if (screen === 'playing') {
     if (startLevel !== null) {
@@ -221,13 +227,23 @@ function setScreen(screen, startLevel = null) {
     }
   }
 
-  if (screen === 'gameOver' && ui.gameOverStats) {
-    const reason =
-      levelCfg.timeLimit !== null && gameState.timeRemaining !== null && gameState.timeRemaining <= 0
-        ? "Time's up! · "
-        : '';
-    ui.gameOverStats.textContent =
-      `${reason}Score: ${String(gameState.score).padStart(6, '0')} · Missed: ${gameState.missed} / ${levelCfg.maxMissed}`;
+  if (screen === 'gameOver') {
+    const timedOut =
+      levelCfg.timeLimit !== null && gameState.timeRemaining !== null && gameState.timeRemaining <= 0;
+    if (ui.gameOverReason) {
+      ui.gameOverReason.textContent = timedOut
+        ? "Time's up! You ran out of time."
+        : `Too many missed targets (${gameState.missed} / ${levelCfg.maxMissed})!`;
+    }
+    if (ui.gameOverStats) {
+      ui.gameOverStats.textContent =
+        `Score: ${String(gameState.score).padStart(6, '0')} · High: ${String(gameState.highScore).padStart(6, '0')}`;
+    }
+  }
+
+  if (screen === 'victory' && ui.victoryStats) {
+    ui.victoryStats.textContent =
+      `Final Score: ${String(gameState.score).padStart(6, '0')} · High: ${String(gameState.highScore).padStart(6, '0')} · Missed: ${gameState.missed}`;
   }
 }
 
@@ -296,7 +312,11 @@ function checkCollisions() {
 
           if (gameState.score >= levelCfg.goalScore) {
             bullets.splice(bi, 1);
-            setScreen('levelComplete');
+            if (gameState.level >= LEVELS.length) {
+              setScreen('victory');
+            } else {
+              setScreen('levelComplete');
+            }
             return;
           }
         } else {
@@ -428,6 +448,14 @@ function setupMenu() {
   });
 
   ui.btnMenuFromGameOver.addEventListener('click', () => {
+    setScreen('menu');
+  });
+
+  ui.btnRestartGame.addEventListener('click', () => {
+    setScreen('playing', 1);
+  });
+
+  ui.btnMenuFromVictory.addEventListener('click', () => {
     setScreen('menu');
   });
 }
