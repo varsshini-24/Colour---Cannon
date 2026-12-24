@@ -19,7 +19,7 @@ const cannon = {
   x: GAME_CONFIG.width / 2,
   y: GAME_CONFIG.height - 52,
   vx: 0,
-  speed: 380,
+  speed: 420, // Responsive movement for catching targets
   minX: 56,
   maxX: GAME_CONFIG.width - 104, // Keeps base and NEXT indicator inside screen bounds
   angle: -Math.PI / 2, // Straight up
@@ -30,37 +30,40 @@ const cannon = {
   nextColorIndex: 0, // Red
   switchEffect: 0, // 1 -> 0 animation timer when changing colors
   shootCooldown: 0,
-  fireRate: 0.24, // Seconds between shots
+  fireRate: 0.2, // Crisp, balanced shooting rate
   recoil: 0,
 };
 
 const BULLET_CONFIG = {
   radius: 8,
-  speed: 580,
+  speed: 640, // Fast, satisfying shots
   maxBullets: 12,
 };
 
 const bullets = [];
 
 const TARGET_CONFIG = {
-  minRadius: 22,
-  maxRadius: 28,
-  minSpeed: 50,
-  maxSpeed: 80,
-  spawnInterval: 1.7, // Seconds between target spawns
-  maxTargets: 12,
+  minRadius: 24,
+  maxRadius: 30,
+  minSpeed: 48,
+  maxSpeed: 74,
+  spawnInterval: 1.8, // Beginner-friendly spawn frequency
+  maxTargets: 6, // Keeps the screen clean and readable
   marginX: 56,
   playPadding: 16,
+  minSpawnSeparation: 100,
   patterns: ['straight'],
 };
 
 const LEVEL_1_CONFIG = {
   level: 1,
   goalScore: 500, // Match 5 targets to complete Level 1
+  maxMissed: 7, // Forgiving threshold for beginners
   colorCount: 3, // Red, Amber, Emerald
-  minSpeed: 50,
-  maxSpeed: 80,
-  spawnInterval: 1.7,
+  minSpeed: 48,
+  maxSpeed: 74,
+  spawnInterval: 1.8,
+  hitPadding: 4, // Generous collision feel
   patterns: ['straight'],
 };
 
@@ -96,6 +99,10 @@ const ui = {
   levelCompleteStats: document.getElementById('levelCompleteStats'),
   btnReplayLevel: document.getElementById('btnReplayLevel'),
   btnMenuFromComplete: document.getElementById('btnMenuFromComplete'),
+  gameOverOverlay: document.getElementById('gameOverOverlay'),
+  gameOverStats: document.getElementById('gameOverStats'),
+  btnRetryLevel: document.getElementById('btnRetryLevel'),
+  btnMenuFromGameOver: document.getElementById('btnMenuFromGameOver'),
 };
 
 const gameState = {
@@ -136,6 +143,7 @@ function setScreen(screen) {
   ui.instructionsOverlay.classList.toggle('hidden', screen !== 'instructions');
   ui.exitOverlay.classList.toggle('hidden', screen !== 'exit');
   ui.levelCompleteOverlay.classList.toggle('hidden', screen !== 'levelComplete');
+  ui.gameOverOverlay.classList.toggle('hidden', screen !== 'gameOver');
 
   if (screen === 'playing') {
     bullets.length = 0;
@@ -156,7 +164,12 @@ function setScreen(screen) {
 
   if (screen === 'levelComplete' && ui.levelCompleteStats) {
     ui.levelCompleteStats.textContent =
-      `Score: ${String(gameState.score).padStart(6, '0')} · Missed: ${gameState.missed}`;
+      `Score: ${String(gameState.score).padStart(6, '0')} · Missed: ${gameState.missed} / ${LEVEL_1_CONFIG.maxMissed}`;
+  }
+
+  if (screen === 'gameOver' && ui.gameOverStats) {
+    ui.gameOverStats.textContent =
+      `Score: ${String(gameState.score).padStart(6, '0')} · Missed: ${gameState.missed} / ${LEVEL_1_CONFIG.maxMissed}`;
   }
 }
 
@@ -197,7 +210,7 @@ function checkCollisions() {
       const t = targets[ti];
       const dx = b.x - t.x;
       const dy = b.y - t.y;
-      const hitDist = b.radius + t.radius;
+      const hitDist = b.radius + t.radius + LEVEL_1_CONFIG.hitPadding;
 
       if (dx * dx + dy * dy <= hitDist * hitDist) {
         if (b.colorIndex === t.colorIndex) {
@@ -253,7 +266,19 @@ function spawnTarget() {
   const color = CANNON_COLORS[colorIndex];
   const minX = TARGET_CONFIG.marginX;
   const maxX = GAME_CONFIG.width - TARGET_CONFIG.marginX;
-  const x = minX + Math.random() * (maxX - minX);
+  let x = minX + Math.random() * (maxX - minX);
+
+  // Avoid spawning directly on top of the most recent target
+  const lastTarget = targets[targets.length - 1];
+  if (lastTarget) {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const candidate = minX + Math.random() * (maxX - minX);
+      if (Math.abs(candidate - lastTarget.x) >= TARGET_CONFIG.minSpawnSeparation) {
+        x = candidate;
+        break;
+      }
+    }
+  }
 
   const pattern =
     TARGET_CONFIG.patterns[Math.floor(Math.random() * TARGET_CONFIG.patterns.length)];
@@ -330,6 +355,14 @@ function setupMenu() {
   });
 
   ui.btnMenuFromComplete.addEventListener('click', () => {
+    setScreen('menu');
+  });
+
+  ui.btnRetryLevel.addEventListener('click', () => {
+    setScreen('playing');
+  });
+
+  ui.btnMenuFromGameOver.addEventListener('click', () => {
     setScreen('menu');
   });
 }
@@ -515,6 +548,11 @@ function update(deltaTime) {
         targets.splice(i, 1);
         gameState.missed += 1;
         updateHud();
+
+        if (gameState.missed >= LEVEL_1_CONFIG.maxMissed) {
+          setScreen('gameOver');
+          return;
+        }
       }
     }
 
@@ -950,7 +988,7 @@ function drawPlayingHUDHint() {
   ctx.fillStyle = 'rgba(251, 191, 36, 0.9)';
   ctx.font = '700 12px ui-monospace, SFMono-Regular, Menlo, monospace';
   ctx.fillText(
-    `LEVEL 1 GOAL: ${gameState.score} / ${LEVEL_1_CONFIG.goalScore}`,
+    `LEVEL 1 GOAL: ${gameState.score}/${LEVEL_1_CONFIG.goalScore}  ·  MISSED: ${gameState.missed}/${LEVEL_1_CONFIG.maxMissed}`,
     GAME_CONFIG.width / 2 + 44,
     20
   );
