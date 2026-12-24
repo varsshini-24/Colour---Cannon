@@ -41,6 +41,9 @@
           <span class="hud-label">LEVEL</span>
           <span class="hud-value accent-cyan" id="hudLevel">1</span>
         </div>
+        <button type="button" class="sound-btn" id="btnPauseToggle" aria-label="Pause Game" title="Pause (P)">
+          ⏸
+        </button>
         <button type="button" class="sound-btn" id="btnSoundToggle" aria-label="Toggle Sound" title="Toggle Sound">
           🔊 ON
         </button>
@@ -120,6 +123,19 @@
             <nav class="menu-buttons">
               <button type="button" class="menu-btn btn-play" id="btnRetryLevel">RESTART LEVEL</button>
               <button type="button" class="menu-btn btn-instructions" id="btnMenuFromGameOver">MAIN MENU</button>
+            </nav>
+          </div>
+        </section>
+
+        <!-- Pause Overlay -->
+        <section class="menu-overlay hidden" id="pauseOverlay" aria-label="Game Paused">
+          <div class="menu-card modal-card">
+            <h2 class="modal-title">PAUSED</h2>
+            <p class="modal-text">Take a breather. Ready to jump back in?</p>
+            <nav class="menu-buttons">
+              <button type="button" class="menu-btn btn-play" id="btnResume">RESUME</button>
+              <button type="button" class="menu-btn btn-instructions" id="btnRestartFromPause">RESTART LEVEL</button>
+              <button type="button" class="menu-btn btn-instructions" id="btnMenuFromPause">MAIN MENU</button>
             </nav>
           </div>
         </section>

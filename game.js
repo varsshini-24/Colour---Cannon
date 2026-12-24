@@ -129,6 +129,11 @@ const ui = {
   btnRestartGame: document.getElementById('btnRestartGame'),
   btnMenuFromVictory: document.getElementById('btnMenuFromVictory'),
   btnSoundToggle: document.getElementById('btnSoundToggle'),
+  btnPauseToggle: document.getElementById('btnPauseToggle'),
+  pauseOverlay: document.getElementById('pauseOverlay'),
+  btnResume: document.getElementById('btnResume'),
+  btnRestartFromPause: document.getElementById('btnRestartFromPause'),
+  btnMenuFromPause: document.getElementById('btnMenuFromPause'),
 };
 
 // Phase 19: Lightweight Web Audio SFX & background music
@@ -282,6 +287,7 @@ function setupStageObstacles() {
 }
 
 function setScreen(screen, startLevel = null) {
+  const wasPaused = gameState.screen === 'paused';
   gameState.screen = screen;
   ui.mainMenu.classList.toggle('hidden', screen !== 'menu');
   ui.instructionsOverlay.classList.toggle('hidden', screen !== 'instructions');
@@ -289,10 +295,19 @@ function setScreen(screen, startLevel = null) {
   ui.levelCompleteOverlay.classList.toggle('hidden', screen !== 'levelComplete');
   ui.gameOverOverlay.classList.toggle('hidden', screen !== 'gameOver');
   ui.victoryOverlay.classList.toggle('hidden', screen !== 'victory');
+  if (ui.pauseOverlay) ui.pauseOverlay.classList.toggle('hidden', screen !== 'paused');
+
+  if (screen === 'paused') {
+    sound.stopMusic();
+    return;
+  }
 
   if (screen === 'playing') {
     sound.ensureContext();
     sound.startMusic();
+    if (wasPaused && startLevel === null) {
+      return; // Resume without resetting game state
+    }
     if (startLevel !== null) {
       gameState.level = startLevel;
     }
@@ -575,6 +590,34 @@ function setupMenu() {
       sound.toggleMute();
     });
   }
+
+  if (ui.btnPauseToggle) {
+    ui.btnPauseToggle.addEventListener('click', () => {
+      if (gameState.screen === 'playing' || gameState.screen === 'paused') {
+        setScreen('paused');
+      } else if (gameState.screen === 'paused') {
+        setScreen('playing');
+      }
+    });
+  }
+
+  if (ui.btnResume) {
+    ui.btnResume.addEventListener('click', () => {
+      setScreen('playing');
+    });
+  }
+
+  if (ui.btnRestartFromPause) {
+    ui.btnRestartFromPause.addEventListener('click', () => {
+      setScreen('playing', gameState.level);
+    });
+  }
+
+  if (ui.btnMenuFromPause) {
+    ui.btnMenuFromPause.addEventListener('click', () => {
+      setScreen('menu');
+    });
+  }
 }
 
 function selectCannonColor(index) {
@@ -606,6 +649,17 @@ function setupInput() {
       return;
     }
 
+    if (event.code === 'KeyP' && !event.repeat) {
+      if (gameState.screen === 'playing' || gameState.screen === 'paused') {
+        setScreen('paused');
+        return;
+      }
+      if (gameState.screen === 'paused') {
+        setScreen('playing');
+        return;
+      }
+    }
+
     if (gameState.screen === 'playing' && !event.repeat) {
       if (event.code === 'Space') {
         fireBullet();
@@ -627,7 +681,7 @@ function setupInput() {
   });
 
   canvas.addEventListener('mousedown', () => {
-    if (gameState.screen === 'playing') {
+    if (gameState.screen === 'playing' || gameState.screen === 'paused') {
       fireBullet();
     }
   });
@@ -667,7 +721,7 @@ function update(deltaTime) {
     gameState.fps = Math.round(1 / deltaTime);
   }
 
-  if (gameState.screen === 'playing') {
+  if (gameState.screen === 'playing' || gameState.screen === 'paused') {
     if (gameState.timeRemaining !== null) {
       gameState.timeRemaining = Math.max(0, gameState.timeRemaining - deltaTime);
       updateHud();
@@ -1339,7 +1393,7 @@ function drawVignette() {
 function render() {
   drawBackground();
 
-  if (gameState.screen === 'playing') {
+  if (gameState.screen === 'playing' || gameState.screen === 'paused') {
     drawStageObstacles();
     drawTargets();
     drawBullets();
