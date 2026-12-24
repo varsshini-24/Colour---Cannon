@@ -128,6 +128,106 @@ const ui = {
   victoryStats: document.getElementById('victoryStats'),
   btnRestartGame: document.getElementById('btnRestartGame'),
   btnMenuFromVictory: document.getElementById('btnMenuFromVictory'),
+  btnSoundToggle: document.getElementById('btnSoundToggle'),
+};
+
+// Phase 19: Lightweight Web Audio SFX & background music
+const sound = {
+  ctx: null,
+  muted: false,
+  musicTimer: null,
+  noteIndex: 0,
+  melody: [261.63, 329.63, 392.0, 329.63, 293.66, 349.23, 440.0, 392.0],
+
+  ensureContext() {
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) this.ctx = new AudioCtx();
+    }
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+  },
+
+  tone(freq, endFreq, duration, type = 'sine', volume = 0.12) {
+    if (this.muted) return;
+    this.ensureContext();
+    if (!this.ctx) return;
+
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (endFreq !== freq) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), now + duration);
+    }
+    gain.gain.setValueAtTime(volume, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + duration);
+  },
+
+  playShoot() {
+    this.tone(520, 180, 0.11, 'triangle', 0.1);
+  },
+
+  playMatch() {
+    this.tone(440, 660, 0.12, 'sine', 0.12);
+    setTimeout(() => this.tone(660, 880, 0.14, 'sine', 0.1), 55);
+  },
+
+  playMismatch() {
+    this.tone(190, 110, 0.14, 'sawtooth', 0.06);
+  },
+
+  playColorSwitch() {
+    this.tone(600, 740, 0.05, 'sine', 0.06);
+  },
+
+  playWin() {
+    [523.25, 659.25, 783.99, 1046.5].forEach((n, i) => {
+      setTimeout(() => this.tone(n, n, 0.18, 'triangle', 0.11), i * 90);
+    });
+  },
+
+  playLose() {
+    [330, 261.63, 196].forEach((n, i) => {
+      setTimeout(() => this.tone(n, n * 0.9, 0.22, 'sawtooth', 0.07), i * 110);
+    });
+  },
+
+  startMusic() {
+    if (this.musicTimer || this.muted) return;
+    this.musicTimer = setInterval(() => {
+      if (this.muted || gameState.screen !== 'playing') return;
+      const freq = this.melody[this.noteIndex % this.melody.length];
+      this.noteIndex += 1;
+      this.tone(freq * 0.5, freq * 0.5, 0.18, 'triangle', 0.025);
+    }, 340);
+  },
+
+  stopMusic() {
+    if (this.musicTimer) {
+      clearInterval(this.musicTimer);
+      this.musicTimer = null;
+    }
+  },
+
+  toggleMute() {
+    this.muted = !this.muted;
+    if (ui.btnSoundToggle) {
+      ui.btnSoundToggle.textContent = this.muted ? '🔇 OFF' : '🔊 ON';
+    }
+    if (this.muted) {
+      this.stopMusic();
+    } else if (gameState.screen === 'playing') {
+      this.ensureContext();
+      this.startMusic();
+    }
+  },
 };
 
 const gameState = {
@@ -191,6 +291,8 @@ function setScreen(screen, startLevel = null) {
   ui.victoryOverlay.classList.toggle('hidden', screen !== 'victory');
 
   if (screen === 'playing') {
+    sound.ensureContext();
+    sound.startMusic();
     if (startLevel !== null) {
       gameState.level = startLevel;
     }
@@ -214,6 +316,8 @@ function setScreen(screen, startLevel = null) {
   const levelCfg = getCurrentLevelConfig();
 
   if (screen === 'levelComplete') {
+    sound.stopMusic();
+    sound.playWin();
     if (ui.levelCompleteTitle) {
       ui.levelCompleteTitle.textContent = `LEVEL ${levelCfg.level} COMPLETE!`;
     }
@@ -228,6 +332,8 @@ function setScreen(screen, startLevel = null) {
   }
 
   if (screen === 'gameOver') {
+    sound.stopMusic();
+    sound.playLose();
     const timedOut =
       levelCfg.timeLimit !== null && gameState.timeRemaining !== null && gameState.timeRemaining <= 0;
     if (ui.gameOverReason) {
@@ -242,6 +348,8 @@ function setScreen(screen, startLevel = null) {
   }
 
   if (screen === 'victory' && ui.victoryStats) {
+    sound.stopMusic();
+    sound.playWin();
     ui.victoryStats.textContent =
       `Final Score: ${String(gameState.score).padStart(6, '0')} · High: ${String(gameState.highScore).padStart(6, '0')} · Missed: ${gameState.missed}`;
   }
@@ -292,6 +400,7 @@ function checkCollisions() {
         if (b.colorIndex === t.colorIndex) {
           // Matching color: destroy target & award points
           spawnHitParticles(t.x, t.y, t.hex, t.glow, 18);
+          sound.playMatch();
           shockwaves.push({
             x: t.x,
             y: t.y,
@@ -322,6 +431,7 @@ function checkCollisions() {
         } else {
           // Wrong color: keep target, deflect feedback
           spawnHitParticles(b.x, b.y, '#e2e8f0', 'rgba(248, 250, 252, 0.5)', 6);
+          sound.playMismatch();
           spawnFloatingText(t.x, t.y - t.radius * 0.6, 'WRONG COLOR', '#fb7185');
           t.wrongFlash = 1;
         }
@@ -408,6 +518,7 @@ function fireBullet() {
 
   cannon.shootCooldown = cannon.fireRate;
   cannon.recoil = 1;
+  sound.playShoot();
 }
 
 function setupMenu() {
@@ -458,6 +569,12 @@ function setupMenu() {
   ui.btnMenuFromVictory.addEventListener('click', () => {
     setScreen('menu');
   });
+
+  if (ui.btnSoundToggle) {
+    ui.btnSoundToggle.addEventListener('click', () => {
+      sound.toggleMute();
+    });
+  }
 }
 
 function selectCannonColor(index) {
@@ -467,6 +584,7 @@ function selectCannonColor(index) {
   cannon.currentColorIndex = normalized;
   cannon.nextColorIndex = (normalized + 1) % CANNON_COLORS.length;
   cannon.switchEffect = 1;
+  sound.playColorSwitch();
   updateHud();
 }
 
@@ -875,6 +993,20 @@ function drawCannon() {
   ctx.roundRect(-cannon.barrelWidth / 2 - 4, -cannon.barrelLength - 6, cannon.barrelWidth + 8, 12, 4);
   ctx.fill();
   ctx.stroke();
+
+  // Muzzle flash animation when firing
+  if (cannon.recoil > 0.35) {
+    const flashSize = (cannon.recoil - 0.35) * 28;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, cannon.recoil);
+    ctx.shadowColor = currentColor.glow;
+    ctx.shadowBlur = 18;
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath();
+    ctx.arc(0, -cannon.barrelLength - 12, flashSize * 0.55, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
 
   ctx.restore();
 
