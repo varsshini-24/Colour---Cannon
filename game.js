@@ -58,6 +58,8 @@ const targets = [];
 let targetSpawnTimer = 0;
 
 const particles = [];
+const floatingTexts = [];
+const shockwaves = [];
 
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
@@ -121,6 +123,10 @@ function setScreen(screen) {
     bullets.length = 0;
     targets.length = 0;
     particles.length = 0;
+    floatingTexts.length = 0;
+    shockwaves.length = 0;
+    gameState.score = 0;
+    updateHud();
     targetSpawnTimer = 0.4; // Spawn first target quickly
     cannon.shootCooldown = 0;
     cannon.recoil = 0;
@@ -145,6 +151,17 @@ function spawnHitParticles(x, y, hex, glow, count = 12) {
   }
 }
 
+function spawnFloatingText(x, y, text, color) {
+  floatingTexts.push({
+    x,
+    y,
+    text,
+    color,
+    life: 1,
+    decay: 1.5,
+  });
+}
+
 function checkCollisions() {
   for (let bi = bullets.length - 1; bi >= 0; bi--) {
     const b = bullets[bi];
@@ -156,8 +173,33 @@ function checkCollisions() {
       const hitDist = b.radius + t.radius;
 
       if (dx * dx + dy * dy <= hitDist * hitDist) {
-        spawnHitParticles(t.x, t.y, t.hex, t.glow);
-        targets.splice(ti, 1);
+        if (b.colorIndex === t.colorIndex) {
+          // Matching color: destroy target & award points
+          spawnHitParticles(t.x, t.y, t.hex, t.glow, 18);
+          shockwaves.push({
+            x: t.x,
+            y: t.y,
+            radius: t.radius * 0.8,
+            maxRadius: t.radius * 2.6,
+            hex: t.hex,
+            life: 1,
+          });
+          spawnFloatingText(t.x, t.y - t.radius * 0.5, '+100 MATCH!', t.hex);
+
+          gameState.score += 100;
+          if (gameState.score > gameState.highScore) {
+            gameState.highScore = gameState.score;
+          }
+          updateHud();
+
+          targets.splice(ti, 1);
+        } else {
+          // Wrong color: keep target, deflect feedback
+          spawnHitParticles(b.x, b.y, '#e2e8f0', 'rgba(248, 250, 252, 0.5)', 6);
+          spawnFloatingText(t.x, t.y - t.radius * 0.6, 'WRONG COLOR', '#fb7185');
+          t.wrongFlash = 1;
+        }
+
         bullets.splice(bi, 1);
         break;
       }
@@ -414,6 +456,10 @@ function update(deltaTime) {
       if (t.x < minX) t.x = minX;
       if (t.x > maxX) t.x = maxX;
 
+      if (t.wrongFlash > 0) {
+        t.wrongFlash = Math.max(0, t.wrongFlash - deltaTime * 4);
+      }
+
       if (t.y - t.radius > GAME_CONFIG.height) {
         targets.splice(i, 1);
       }
@@ -430,6 +476,26 @@ function update(deltaTime) {
       p.life -= p.decay * deltaTime;
       if (p.life <= 0) {
         particles.splice(i, 1);
+      }
+    }
+
+    // Update shockwaves
+    for (let i = shockwaves.length - 1; i >= 0; i--) {
+      const sw = shockwaves[i];
+      sw.life -= deltaTime * 2.8;
+      sw.radius += (sw.maxRadius - sw.radius) * Math.min(1, deltaTime * 10);
+      if (sw.life <= 0) {
+        shockwaves.splice(i, 1);
+      }
+    }
+
+    // Update floating feedback texts
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+      const ft = floatingTexts[i];
+      ft.y -= 48 * deltaTime;
+      ft.life -= ft.decay * deltaTime;
+      if (ft.life <= 0) {
+        floatingTexts.splice(i, 1);
       }
     }
   }
@@ -730,12 +796,41 @@ function drawParticles() {
   }
 }
 
+function drawEffects() {
+  // Expanding match shockwaves
+  for (const sw of shockwaves) {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, sw.life * 0.85);
+    ctx.strokeStyle = sw.hex;
+    ctx.lineWidth = 3 * sw.life + 1;
+    ctx.beginPath();
+    ctx.arc(sw.x, sw.y, sw.radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Floating feedback text
+  for (const ft of floatingTexts) {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, ft.life);
+    ctx.fillStyle = ft.color;
+    ctx.font = '800 13px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = 'rgba(2, 6, 23, 0.9)';
+    ctx.shadowBlur = 6;
+    ctx.fillText(ft.text, ft.x, ft.y);
+    ctx.restore();
+  }
+}
+
 function drawTargets() {
   for (const t of targets) {
     const pulse = 0.9 + 0.1 * Math.sin(gameState.elapsedTime * 3.5 + t.phase);
+    const shakeX = t.wrongFlash > 0 ? Math.sin(gameState.elapsedTime * 60) * 5 * t.wrongFlash : 0;
 
     ctx.save();
-    ctx.translate(t.x, t.y);
+    ctx.translate(t.x + shakeX, t.y);
 
     // Outer glow & main colored orb
     ctx.shadowColor = t.glow;
@@ -828,6 +923,7 @@ function render() {
     drawTargets();
     drawBullets();
     drawParticles();
+    drawEffects();
     drawCannon();
     drawColorPalette();
     drawPlayingHUDHint();
