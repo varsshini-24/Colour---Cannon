@@ -57,6 +57,8 @@ const TARGET_CONFIG = {
 const targets = [];
 let targetSpawnTimer = 0;
 
+const particles = [];
+
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
 
@@ -118,9 +120,48 @@ function setScreen(screen) {
   if (screen === 'playing') {
     bullets.length = 0;
     targets.length = 0;
+    particles.length = 0;
     targetSpawnTimer = 0.4; // Spawn first target quickly
     cannon.shootCooldown = 0;
     cannon.recoil = 0;
+  }
+}
+
+function spawnHitParticles(x, y, hex, glow, count = 12) {
+  for (let i = 0; i < count; i++) {
+    const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
+    const speed = 70 + Math.random() * 140;
+    particles.push({
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      radius: 2.5 + Math.random() * 3.5,
+      life: 1,
+      decay: 2.2 + Math.random() * 1.2,
+      hex,
+      glow,
+    });
+  }
+}
+
+function checkCollisions() {
+  for (let bi = bullets.length - 1; bi >= 0; bi--) {
+    const b = bullets[bi];
+
+    for (let ti = targets.length - 1; ti >= 0; ti--) {
+      const t = targets[ti];
+      const dx = b.x - t.x;
+      const dy = b.y - t.y;
+      const hitDist = b.radius + t.radius;
+
+      if (dx * dx + dy * dy <= hitDist * hitDist) {
+        spawnHitParticles(t.x, t.y, t.hex, t.glow);
+        targets.splice(ti, 1);
+        bullets.splice(bi, 1);
+        break;
+      }
+    }
   }
 }
 
@@ -375,6 +416,20 @@ function update(deltaTime) {
 
       if (t.y - t.radius > GAME_CONFIG.height) {
         targets.splice(i, 1);
+      }
+    }
+
+    // Check bullet-target collisions
+    checkCollisions();
+
+    // Update hit particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx * deltaTime;
+      p.y += p.vy * deltaTime;
+      p.life -= p.decay * deltaTime;
+      if (p.life <= 0) {
+        particles.splice(i, 1);
       }
     }
   }
@@ -661,6 +716,20 @@ function drawColorPalette() {
   ctx.restore();
 }
 
+function drawParticles() {
+  for (const p of particles) {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, p.life);
+    ctx.shadowColor = p.glow;
+    ctx.shadowBlur = 10;
+    ctx.fillStyle = p.hex;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.radius * p.life, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
 function drawTargets() {
   for (const t of targets) {
     const pulse = 0.9 + 0.1 * Math.sin(gameState.elapsedTime * 3.5 + t.phase);
@@ -758,6 +827,7 @@ function render() {
   if (gameState.screen === 'playing') {
     drawTargets();
     drawBullets();
+    drawParticles();
     drawCannon();
     drawColorPalette();
     drawPlayingHUDHint();
