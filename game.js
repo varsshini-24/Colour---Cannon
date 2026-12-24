@@ -43,15 +43,25 @@ const BULLET_CONFIG = {
 const bullets = [];
 
 const TARGET_CONFIG = {
-  minRadius: 20,
+  minRadius: 22,
   maxRadius: 28,
-  minSpeed: 75,
-  maxSpeed: 130,
-  spawnInterval: 1.25, // Seconds between target spawns
-  maxTargets: 18,
+  minSpeed: 50,
+  maxSpeed: 80,
+  spawnInterval: 1.7, // Seconds between target spawns
+  maxTargets: 12,
   marginX: 56,
   playPadding: 16,
-  patterns: ['straight', 'wave', 'zigzag', 'homing'],
+  patterns: ['straight'],
+};
+
+const LEVEL_1_CONFIG = {
+  level: 1,
+  goalScore: 500, // Match 5 targets to complete Level 1
+  colorCount: 3, // Red, Amber, Emerald
+  minSpeed: 50,
+  maxSpeed: 80,
+  spawnInterval: 1.7,
+  patterns: ['straight'],
 };
 
 const targets = [];
@@ -82,6 +92,10 @@ const ui = {
   btnExit: document.getElementById('btnExit'),
   btnBackFromInstructions: document.getElementById('btnBackFromInstructions'),
   btnReturnMenu: document.getElementById('btnReturnMenu'),
+  levelCompleteOverlay: document.getElementById('levelCompleteOverlay'),
+  levelCompleteStats: document.getElementById('levelCompleteStats'),
+  btnReplayLevel: document.getElementById('btnReplayLevel'),
+  btnMenuFromComplete: document.getElementById('btnMenuFromComplete'),
 };
 
 const gameState = {
@@ -121,6 +135,7 @@ function setScreen(screen) {
   ui.mainMenu.classList.toggle('hidden', screen !== 'menu');
   ui.instructionsOverlay.classList.toggle('hidden', screen !== 'instructions');
   ui.exitOverlay.classList.toggle('hidden', screen !== 'exit');
+  ui.levelCompleteOverlay.classList.toggle('hidden', screen !== 'levelComplete');
 
   if (screen === 'playing') {
     bullets.length = 0;
@@ -130,10 +145,18 @@ function setScreen(screen) {
     shockwaves.length = 0;
     gameState.score = 0;
     gameState.missed = 0;
+    gameState.level = LEVEL_1_CONFIG.level;
+    cannon.currentColorIndex = 0; // Start on Red (one of Level 1's 3 colors)
+    cannon.nextColorIndex = 1;
     updateHud();
-    targetSpawnTimer = 0.4; // Spawn first target quickly
+    targetSpawnTimer = 0.5;
     cannon.shootCooldown = 0;
     cannon.recoil = 0;
+  }
+
+  if (screen === 'levelComplete' && ui.levelCompleteStats) {
+    ui.levelCompleteStats.textContent =
+      `Score: ${String(gameState.score).padStart(6, '0')} · Missed: ${gameState.missed}`;
   }
 }
 
@@ -197,6 +220,12 @@ function checkCollisions() {
           updateHud();
 
           targets.splice(ti, 1);
+
+          if (gameState.score >= LEVEL_1_CONFIG.goalScore) {
+            bullets.splice(bi, 1);
+            setScreen('levelComplete');
+            return;
+          }
         } else {
           // Wrong color: keep target, deflect feedback
           spawnHitParticles(b.x, b.y, '#e2e8f0', 'rgba(248, 250, 252, 0.5)', 6);
@@ -220,7 +249,7 @@ function spawnTarget() {
   const speed =
     TARGET_CONFIG.minSpeed +
     Math.random() * (TARGET_CONFIG.maxSpeed - TARGET_CONFIG.minSpeed);
-  const colorIndex = Math.floor(Math.random() * CANNON_COLORS.length);
+  const colorIndex = Math.floor(Math.random() * LEVEL_1_CONFIG.colorCount);
   const color = CANNON_COLORS[colorIndex];
   const minX = TARGET_CONFIG.marginX;
   const maxX = GAME_CONFIG.width - TARGET_CONFIG.marginX;
@@ -293,6 +322,14 @@ function setupMenu() {
   });
 
   ui.btnReturnMenu.addEventListener('click', () => {
+    setScreen('menu');
+  });
+
+  ui.btnReplayLevel.addEventListener('click', () => {
+    setScreen('playing');
+  });
+
+  ui.btnMenuFromComplete.addEventListener('click', () => {
     setScreen('menu');
   });
 }
@@ -910,9 +947,16 @@ function drawPlayingHUDHint() {
   ctx.save();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = 'rgba(148, 163, 184, 0.75)';
-  ctx.font = '13px ui-monospace, SFMono-Regular, Menlo, monospace';
-  ctx.fillText('←→/AD Move · 1-5 Color · Space/Click Shoot', GAME_CONFIG.width / 2 + 44, 26);
+  ctx.fillStyle = 'rgba(251, 191, 36, 0.9)';
+  ctx.font = '700 12px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.fillText(
+    `LEVEL 1 GOAL: ${gameState.score} / ${LEVEL_1_CONFIG.goalScore}`,
+    GAME_CONFIG.width / 2 + 44,
+    20
+  );
+  ctx.fillStyle = 'rgba(148, 163, 184, 0.72)';
+  ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.fillText('←→/AD Move · 1-3 Color · Space/Click Shoot', GAME_CONFIG.width / 2 + 44, 38);
   ctx.restore();
 }
 
